@@ -21,7 +21,7 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: 'Dossiê 1808 | RPG Histórico Assíncrono',
+  title: 'Dossiê Histórico | RPG de Mesa Assíncrono',
   description: 'RPG de mesa assíncrono investigativo e histórico com cartas, áudio e atmosfera de época.',
   manifest: '/manifest.json',
   icons: {
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Dossiê 1808',
+    title: 'Dossiê Histórico',
   },
 };
 

@@ -204,6 +204,7 @@ export class SupabaseRepository implements IChronicleRepository {
   // ==================== CAMPANHAS ====================
 
   async getCampaign(id: string): Promise<Campaign | null> {
+    if (!isUuid(id)) return null;
     const { data, error } = await this.db
       .from('campaigns')
       .select('*')
@@ -337,6 +338,7 @@ export class SupabaseRepository implements IChronicleRepository {
   // ==================== CAPÍTULOS ====================
 
   async getChapters(campaignId: string): Promise<Chapter[]> {
+    if (!isUuid(campaignId)) return [];
     const { data, error } = await this.db
       .from('chapters')
       .select('*')
@@ -496,6 +498,7 @@ export class SupabaseRepository implements IChronicleRepository {
   // ==================== PERSONAGENS ====================
 
   async getCharacters(campaignId: string): Promise<Character[]> {
+    if (!isUuid(campaignId)) return [];
     const { data, error } = await this.db
       .from('characters_safe')
       .select('*')
@@ -597,6 +600,7 @@ export class SupabaseRepository implements IChronicleRepository {
   // ==================== FEED DA CENA ====================
 
   async getSceneEntries(chapterId: string): Promise<SceneEntry[]> {
+    if (!isUuid(chapterId)) return [];
     const { data, error } = await this.db
       .from('scene_entries')
       .select('*')

@@ -70,6 +70,7 @@ export default function ChronicleRoomPage() {
   const [showRollRequestModal, setShowRollRequestModal] = useState(false);
   const [showDiaryModal, setShowDiaryModal] = useState(false);
   const [whatsappToast, setWhatsappToast] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const [showCharacterWizard, setShowCharacterWizard] = useState(false);
   const [showCreateClueModal, setShowCreateClueModal] = useState(false);
   const [showRoleOnboarding, setShowRoleOnboarding] = useState(false);
@@ -165,8 +166,10 @@ export default function ChronicleRoomPage() {
     try {
       const camp = await repo.getCampaign(campaignId);
       if (!camp) {
+        setNotFound(true);
         return;
       }
+      setNotFound(false);
       setCampaign(camp);
 
       const allChapters = await repo.getChapters(campaignId);
@@ -640,6 +643,25 @@ export default function ChronicleRoomPage() {
     }
   };
 
+  if (notFound) {
+    return (
+      <div className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center p-4 text-parchment-200 text-center space-y-3">
+        <Compass className="w-10 h-10 text-gold-500/60" />
+        <h2 className="font-serif text-lg font-bold">Crônica não encontrada</h2>
+        <p className="text-xs text-parchment-300/70 max-w-sm">
+          Este link pode estar incorreto ou a crônica não existe neste ambiente.
+        </p>
+        <button
+          type="button"
+          onClick={() => router.push('/')}
+          className="px-4 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl"
+        >
+          Voltar ao Lobby
+        </button>
+      </div>
+    );
+  }
+
   if (!campaign || !chapter) {
     return (
       <div className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center p-4 text-parchment-200">
@@ -655,6 +677,7 @@ export default function ChronicleRoomPage() {
       {/* TopBar com Role Switcher (apenas Demo), Clima e Painel do Mestre */}
       <TopBar
         campaignTitle={campaign.title}
+        historicalPeriod={campaign.historicalPeriod}
         inviteCode={campaign.inviteCode}
         activeSession={activeSession}
         onRoleChange={handleSessionChange}

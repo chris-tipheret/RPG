@@ -21,6 +21,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 interface TopBarProps {
   campaignTitle: string;
+  historicalPeriod?: string;
   inviteCode?: string;
   activeSession: ActiveUserSession;
   onRoleChange: (session: ActiveUserSession) => void;
@@ -34,6 +35,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   campaignTitle,
+  historicalPeriod,
   inviteCode,
   activeSession,
   onRoleChange,
@@ -90,6 +92,18 @@ export const TopBar: React.FC<TopBarProps> = ({
     silencio: 'Silêncio Noturno',
   };
 
+  const sealBadge = (() => {
+    const yearMatch =
+      campaignTitle.match(/\b\d{3,4}\b/)?.[0] ||
+      historicalPeriod?.match(/\b\d{3,4}\b/)?.[0];
+    if (yearMatch) return yearMatch;
+    const words = campaignTitle.trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return `${words[0][0]}${words[1][0]}`.toUpperCase();
+    }
+    return campaignTitle.slice(0, 2).toUpperCase() || 'DH';
+  })();
+
   return (
     <>
       <header className="sticky top-0 z-30 bg-obsidian-900/95 backdrop-blur-md border-b border-obsidian-600 px-3 py-2.5 sm:px-6">
@@ -97,7 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Lado Esquerdo: Identidade da Crônica */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full wax-seal flex items-center justify-center shrink-0 border border-gold-500/40 shadow-sm">
-            <span className="font-serif text-xs font-bold text-parchment-200">1808</span>
+            <span className="font-serif text-[11px] font-bold text-parchment-200">{sealBadge}</span>
           </div>
           <div className="min-w-0">
             <h1 className="font-serif font-bold text-sm sm:text-base text-parchment-100 truncate tracking-wide flex items-center gap-1.5">
@@ -105,7 +119,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </h1>
             <div className="flex items-center gap-1.5 text-[11px] text-parchment-300/70 font-sans truncate">
               <Compass className="w-3 h-3 text-gold-500 shrink-0" />
-              <span className="truncate">Câmara de Investigação Histórica</span>
+              <span className="truncate">{historicalPeriod || 'Câmara de Investigação Histórica'}</span>
             </div>
           </div>
         </div>
