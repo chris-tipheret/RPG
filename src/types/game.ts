@@ -1,0 +1,272 @@
+export type AtmosphereType =
+  | 'mar_caravela'
+  | 'chuva_lisboa'
+  | 'salao_corte'
+  | 'porto_noite'
+  | 'silencio';
+
+export type RoleType = 'gm' | 'player';
+
+export type SceneEntryType =
+  | 'narrative'
+  | 'audio_turn'
+  | 'dice_roll'
+  | 'whisper'
+  | 'system_event'
+  | 'roll_request';
+
+export interface SubScene {
+  id: string;
+  chapterId: string;
+  name: string;
+  locationNote?: string;
+  participantCharacterIds: string[];
+  isPrivate: boolean;
+  status: 'active' | 'closed';
+  createdAt?: string;
+}
+
+export interface RollRequestData {
+  targetCharacterId: string;
+  targetCharacterName: string;
+  targetPlayerId: string;
+  abilityId: AbilityId;
+  skillId?: SkillId;
+  situationalMod: number;
+  challengeDescription: string;
+  status: 'pending' | 'resolved';
+  resolvedEntryId?: string;
+  resolvedTotal?: number;
+  resolvedTier?: DiceRollTier;
+}
+
+export type AbilityId = 'perspicacia' | 'presenca' | 'desenvoltura' | 'tempera';
+
+export type SkillId =
+  | 'escrutinio'
+  | 'erudicao'
+  | 'oficios'
+  | 'saberes_mitos'
+  | 'labia'
+  | 'etiqueta'
+  | 'empatia'
+  | 'ruas'
+  | 'sombra'
+  | 'sertao_mata_mar'
+  | 'prontidao'
+  | 'confronto';
+
+export type SkillCategory = 'investigacao' | 'social' | 'acao';
+
+export type QualityId =
+  | 'iniciado_tradicao'
+  | 'olho_clinico'
+  | 'transito_bastidores'
+  | 'rosto_comum'
+  | 'oficina_portatil'
+  | 'sangue_frio'
+  | 'lingua_solta';
+
+export type FlawId =
+  | 'marcado_poder'
+  | 'segredo_comprometedor'
+  | 'curiosidade_obsessiva'
+  | 'voto_tabu'
+  | 'divida_honra'
+  | 'marca_corpo';
+
+export interface CharacterCondition {
+  id: string;
+  label: string; // ex: "Ferido", "Perturbado", "Visado pela Guarda"
+  note?: string;
+  createdAt: string;
+}
+
+export interface CharacterQualityEntry {
+  id: QualityId;
+  specialization?: string; // ex: "Benzedura e Ervas Populares"
+  usedThisChapter?: boolean;
+}
+
+export interface CharacterFlawEntry {
+  id: FlawId;
+  detail: string;
+  triggeredThisChapter?: boolean;
+}
+
+export type DiceRollTier =
+  | 'falha_grave'
+  | 'falha_gancho'
+  | 'sucesso_custo'
+  | 'sucesso_pleno'
+  | 'critico_historico';
+
+export interface DiceRoll3d6 {
+  dice: [number, number, number];
+  rerolledDieIndex?: 0 | 1 | 2;
+  previousDieValue?: number;
+  baseSum: number;
+  abilityId: AbilityId;
+  abilityBonus: number;
+  skillId?: SkillId;
+  skillBonus: number;
+  qualityBonus: number; // 0 ou +1
+  breathSpentBefore: boolean; // +1 se true
+  breathSpentReroll: boolean;
+  conditionPenalty: number; // 0, -1, -2 ou -3
+  situationalMod: number; // -2 a +2
+  isRitualRoll?: boolean; // marca rolagens sob a Regra do Véu Histórico
+  total: number;
+  intent: string;
+  tier: DiceRollTier;
+  isNaturalExtreme?: 'disaster' | 'critical' | null;
+  isTriple?: boolean;
+  tripleInsight?: string;
+}
+
+export interface Campaign {
+  id: string;
+  title: string;
+  historicalPeriod: string;
+  inviteCode: string; // 6 uppercase alphanumeric
+  currentChapterId: string;
+  createdAt: string;
+}
+
+export interface Chapter {
+  id: string;
+  campaignId: string;
+  number: number;
+  title: string;
+  openingNarrative: string;
+  atmosphere: AtmosphereType;
+  worldClockDurationHours: 24 | 48;
+  worldClockEndsAt: string; // ISO string
+  isClockPaused: boolean;
+  status: 'active' | 'closed';
+  summary?: string;
+}
+
+export interface Character {
+  id: string;
+  campaignId: string;
+  playerId: string;
+  playerName: string;
+  name: string;
+  avatarUrl?: string;
+  avatarInitials: string;
+
+  // Bloco 1: Identidade & Ancoragem Histórica
+  historicalConcept: string; // ex: "Aprendiz de Tipógrafo"
+  eventBond: string; // vínculo com o fato real
+  secretMotivation: string; // privado (jogador + Mestre)
+
+  // Bloco 2: 4 Habilidades Base (valores únicos de [+2, +1, 0, -1])
+  abilities: Record<AbilityId, -1 | 0 | 1 | 2>;
+
+  // Bloco 3: 12 Perícias (1 com +2, 3 com +1, demais 0)
+  skills: Record<SkillId, 0 | 1 | 2>;
+  craftSpecialty?: string; // especialidade da perícia "Ofícios & Técnica"
+
+  // Bloco 4: Qualidades & Defeitos
+  qualities: CharacterQualityEntry[]; // 2 (com 1 defeito) ou 3 (com 2 defeitos)
+  flaws: CharacterFlawEntry[]; // 1 ou 2
+
+  // Bloco 5: Estado do Personagem
+  breathCurrent: number; // 0 a 3
+  breathMax: number; // padrão 3
+  conditions: CharacterCondition[]; // máximo 3
+}
+
+export interface SceneEntry {
+  id: string;
+  chapterId: string;
+  subSceneId?: string;
+  authorRole: RoleType;
+  authorId: string;
+  authorName: string;
+  characterName?: string;
+  type: SceneEntryType;
+  textContent: string;
+  audioDataUrl?: string; // base64 data url or Storage public url for voice turns
+  audioDurationSec?: number;
+  transcript?: string;
+  recipientIds?: string[]; // for private whispers (target user IDs or 'gm')
+  diceRoll?: DiceRoll3d6;
+  rollRequest?: RollRequestData;
+  isEdited?: boolean;
+  createdAt: string;
+}
+
+export type ClueCategory = 'carta' | 'documento' | 'retrato' | 'objeto' | 'anotacao';
+
+export interface Clue {
+  id: string;
+  campaignId: string;
+  title: string;
+  category: ClueCategory;
+  content: string;
+  imageUrl?: string;
+  historicalNote?: string;
+  visibility: 'board' | 'pocket';
+  ownerCharacterId?: string; // who has it in pocket
+  posX: number;
+  posY: number;
+  createdAt: string;
+}
+
+export interface StickyNote {
+  id: string;
+  campaignId: string;
+  authorName: string;
+  text: string;
+  color: 'yellow' | 'blue';
+  posX: number;
+  posY: number;
+}
+
+export interface BoardConnection {
+  id: string;
+  campaignId: string;
+  fromId: string; // Clue ID
+  toId: string; // Clue ID
+  label?: string; // e.g., "Mesma caligrafia?"
+}
+
+export interface CodexEntry {
+  id: string;
+  campaignId: string;
+  personName: string;
+  lifespan: string; // e.g., "1781–1838"
+  roleTitle: string;
+  inGameContext: string;
+  realHistorySummary: string;
+  funFact: string;
+  isUnlocked: boolean;
+}
+
+export interface OffGameReaction {
+  emoji: string;
+  count: number;
+  users: string[];
+}
+
+export interface OffGameMessage {
+  id: string;
+  campaignId: string;
+  authorName: string;
+  text: string;
+  audioDataUrl?: string;
+  audioDurationSec?: number;
+  createdAt: string;
+  reactions?: Record<string, string[]>; // emoji -> array of authorNames
+}
+
+// Active User Context (for role switching during demo/local mode)
+export interface ActiveUserSession {
+  role: RoleType;
+  playerId: string;
+  playerName: string;
+  characterId?: string;
+  characterName?: string;
+}

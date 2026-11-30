@@ -1,0 +1,1097 @@
+import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
+import {
+  Campaign,
+  Chapter,
+  SubScene,
+  Character,
+  SceneEntry,
+  Clue,
+  StickyNote,
+  BoardConnection,
+  CodexEntry,
+  OffGameMessage,
+} from '@/types/game';
+import { getBrowserSupabaseClient } from '@/lib/supabase/client';
+import { ChronicleSnapshot, IChronicleRepository } from './types';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(val?: string | null): val is string {
+  return Boolean(val && UUID_REGEX.test(val));
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function mapCampaign(row: any): Campaign {
+  return {
+    id: row.id,
+    title: row.title,
+    historicalPeriod: row.historical_period,
+    inviteCode: row.invite_code,
+    currentChapterId: row.current_chapter_id || '',
+    createdAt: row.created_at,
+  };
+}
+
+function mapChapter(row: any): Chapter {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    number: Number(row.number),
+    title: row.title,
+    openingNarrative: row.opening_narrative,
+    atmosphere: row.atmosphere,
+    worldClockDurationHours: Number(row.world_clock_duration_hours) as 24 | 48,
+    worldClockEndsAt: row.world_clock_ends_at,
+    isClockPaused: Boolean(row.is_clock_paused),
+    status: row.status,
+    summary: row.summary || undefined,
+  };
+}
+
+function mapCharacter(row: any): Character {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    playerId: row.player_id,
+    playerName: row.player_name,
+    name: row.name,
+    avatarUrl: row.avatar_url || undefined,
+    avatarInitials: row.avatar_initials,
+    historicalConcept: row.historical_concept,
+    eventBond: row.event_bond,
+    secretMotivation: row.secret_motivation || '',
+    abilities: row.abilities || {
+      perspicacia: 2,
+      presenca: 1,
+      desenvoltura: 0,
+      tempera: -1,
+    },
+    skills: row.skills || {},
+    craftSpecialty: row.craft_specialty || undefined,
+    qualities: row.qualities || [],
+    flaws: row.flaws || [],
+    breathCurrent: Number(row.breath_current ?? 3),
+    breathMax: Number(row.breath_max ?? 3),
+    conditions: row.conditions || [],
+  };
+}
+
+function mapSubScene(row: any): SubScene {
+  return {
+    id: row.id,
+    chapterId: row.chapter_id,
+    name: row.name,
+    locationNote: row.location_note || undefined,
+    participantCharacterIds: row.participant_character_ids || [],
+    isPrivate: Boolean(row.is_private),
+    status: row.status === 'closed' ? 'closed' : 'active',
+    createdAt: row.created_at,
+  };
+}
+
+function mapSceneEntry(row: any): SceneEntry {
+  return {
+    id: row.id,
+    chapterId: row.chapter_id,
+    subSceneId: row.sub_scene_id || undefined,
+    authorRole: row.author_role,
+    authorId: row.author_id,
+    authorName: row.author_name,
+    characterName: row.character_name || undefined,
+    type: row.type,
+    textContent: row.text_content,
+    audioDataUrl: row.audio_url || undefined,
+    audioDurationSec:
+      row.audio_duration_sec !== null && row.audio_duration_sec !== undefined
+        ? Number(row.audio_duration_sec)
+        : undefined,
+    transcript: row.transcript || undefined,
+    recipientIds: row.recipient_ids || undefined,
+    diceRoll: row.dice_roll || undefined,
+    rollRequest: row.roll_request || undefined,
+    isEdited: Boolean(row.is_edited),
+    createdAt: row.created_at,
+  };
+}
+
+function mapClue(row: any): Clue {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    title: row.title,
+    category: row.category,
+    content: row.content,
+    imageUrl: row.image_url || undefined,
+    historicalNote: row.historical_note || undefined,
+    visibility: row.visibility,
+    ownerCharacterId: row.owner_character_id || undefined,
+    posX: Number(row.pos_x ?? 100),
+    posY: Number(row.pos_y ?? 100),
+    createdAt: row.created_at,
+  };
+}
+
+function mapStickyNote(row: any): StickyNote {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    authorName: row.author_name,
+    text: row.text,
+    color: row.color === 'blue' ? 'blue' : 'yellow',
+    posX: Number(row.pos_x ?? 200),
+    posY: Number(row.pos_y ?? 200),
+  };
+}
+
+function mapBoardConnection(row: any): BoardConnection {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    fromId: row.from_clue_id,
+    toId: row.to_clue_id,
+    label: row.label || undefined,
+  };
+}
+
+function mapCodexEntry(row: any): CodexEntry {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    personName: row.person_name,
+    lifespan: row.lifespan,
+    roleTitle: row.role_title,
+    inGameContext: row.in_game_context,
+    realHistorySummary: row.real_history_summary,
+    funFact: row.fun_fact,
+    isUnlocked: Boolean(row.is_unlocked),
+  };
+}
+
+function mapOffGameMessage(row: any): OffGameMessage {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    authorName: row.author_name,
+    text: row.text,
+    audioDataUrl: row.audio_url || undefined,
+    audioDurationSec:
+      row.audio_duration_sec !== null && row.audio_duration_sec !== undefined
+        ? Number(row.audio_duration_sec)
+        : undefined,
+    createdAt: row.created_at,
+    reactions: row.reactions || {},
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export class SupabaseRepository implements IChronicleRepository {
+  private clientOverride: SupabaseClient | null = null;
+
+  constructor(supabaseClient?: SupabaseClient) {
+    this.clientOverride = supabaseClient || null;
+  }
+
+  private get db(): SupabaseClient {
+    return this.clientOverride || getBrowserSupabaseClient();
+  }
+
+  private async getCurrentUserId(): Promise<string | null> {
+    const { data } = await this.db.auth.getUser();
+    return data.user?.id || null;
+  }
+
+  // ==================== CAMPANHAS ====================
+
+  async getCampaign(id: string): Promise<Campaign | null> {
+    const { data, error } = await this.db
+      .from('campaigns')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapCampaign(data) : null;
+  }
+
+  async getCampaignByInviteCode(code: string): Promise<Campaign | null> {
+    const normalized = code.trim().toUpperCase();
+    const { data, error } = await this.db
+      .from('campaigns')
+      .select('*')
+      .eq('invite_code', normalized)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapCampaign(data) : null;
+  }
+
+  async createCampaign(
+    campaign: Omit<Campaign, 'id' | 'createdAt'>
+  ): Promise<Campaign> {
+    const userId = await this.getCurrentUserId();
+    if (!userId) {
+      throw new Error('Faça login antes de criar uma crônica.');
+    }
+
+    const { data, error } = await this.db
+      .from('campaigns')
+      .insert({
+        title: campaign.title,
+        historical_period: campaign.historicalPeriod,
+        invite_code: campaign.inviteCode.toUpperCase(),
+        current_chapter_id: isUuid(campaign.currentChapterId)
+          ? campaign.currentChapterId
+          : null,
+        gm_user_id: userId,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    // Garante registro do criador como Mestre em campaign_members
+    await this.db.from('campaign_members').upsert(
+      {
+        campaign_id: data.id,
+        user_id: userId,
+        role: 'gm',
+        player_name: 'Mestre (Narrador)',
+      },
+      { onConflict: 'campaign_id,user_id' }
+    );
+
+    return mapCampaign(data);
+  }
+
+  async updateCampaign(
+    id: string,
+    updates: Partial<Campaign>
+  ): Promise<Campaign> {
+    const payload: Record<string, unknown> = {};
+    if (updates.title !== undefined) payload.title = updates.title;
+    if (updates.historicalPeriod !== undefined)
+      payload.historical_period = updates.historicalPeriod;
+    if (updates.inviteCode !== undefined)
+      payload.invite_code = updates.inviteCode.toUpperCase();
+    if (updates.currentChapterId !== undefined)
+      payload.current_chapter_id = updates.currentChapterId || null;
+
+    const { data, error } = await this.db
+      .from('campaigns')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapCampaign(data);
+  }
+
+  async getSnapshot(campaignId: string): Promise<ChronicleSnapshot | null> {
+    const campaign = await this.getCampaign(campaignId);
+    if (!campaign) return null;
+
+    const [
+      chapter,
+      characters,
+      clues,
+      stickyNotes,
+      boardConnections,
+      codexEntries,
+      offGameMessages,
+    ] = await Promise.all([
+      campaign.currentChapterId
+        ? this.getChapter(campaign.currentChapterId)
+        : Promise.resolve(null),
+      this.getCharacters(campaignId),
+      this.getClues(campaignId),
+      this.getStickyNotes(campaignId),
+      this.getBoardConnections(campaignId),
+      this.getCodexEntries(campaignId),
+      this.getOffGameMessages(campaignId),
+    ]);
+
+    const [subScenes, sceneEntries] = chapter
+      ? await Promise.all([
+          this.getSubScenes(chapter.id),
+          this.getSceneEntries(chapter.id),
+        ])
+      : [[], []];
+
+    return {
+      campaign,
+      chapter,
+      subScenes,
+      characters,
+      sceneEntries,
+      clues,
+      stickyNotes,
+      boardConnections,
+      codexEntries,
+      offGameMessages,
+      serverTime: new Date().toISOString(),
+    };
+  }
+
+  // ==================== CAPÍTULOS ====================
+
+  async getChapters(campaignId: string): Promise<Chapter[]> {
+    const { data, error } = await this.db
+      .from('chapters')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('number', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapChapter);
+  }
+
+  async getChapter(id: string): Promise<Chapter | null> {
+    if (!isUuid(id)) return null;
+    const { data, error } = await this.db
+      .from('chapters')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapChapter(data) : null;
+  }
+
+  async updateChapter(id: string, updates: Partial<Chapter>): Promise<Chapter> {
+    const payload: Record<string, unknown> = {};
+    if (updates.number !== undefined) payload.number = updates.number;
+    if (updates.title !== undefined) payload.title = updates.title;
+    if (updates.openingNarrative !== undefined)
+      payload.opening_narrative = updates.openingNarrative;
+    if (updates.atmosphere !== undefined) payload.atmosphere = updates.atmosphere;
+    if (updates.worldClockDurationHours !== undefined)
+      payload.world_clock_duration_hours = updates.worldClockDurationHours;
+    if (updates.worldClockEndsAt !== undefined)
+      payload.world_clock_ends_at = updates.worldClockEndsAt;
+    if (updates.isClockPaused !== undefined)
+      payload.is_clock_paused = updates.isClockPaused;
+    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.summary !== undefined) payload.summary = updates.summary;
+
+    const { data, error } = await this.db
+      .from('chapters')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    const updated = mapChapter(data);
+
+    // Ao encerrar capítulo, restaura Fôlego e reseta flags de Qualidades/Defeitos
+    if (updates.status === 'closed') {
+      const chars = await this.getCharacters(updated.campaignId);
+      await Promise.all(
+        chars.map((c) =>
+          this.updateCharacter(c.id, {
+            breathCurrent: c.breathMax ?? 3,
+            qualities: (c.qualities || []).map((q) => ({
+              ...q,
+              usedThisChapter: false,
+            })),
+            flaws: (c.flaws || []).map((f) => ({
+              ...f,
+              triggeredThisChapter: false,
+            })),
+          })
+        )
+      );
+    }
+
+    return updated;
+  }
+
+  async createChapter(chapter: Omit<Chapter, 'id'>): Promise<Chapter> {
+    const { data, error } = await this.db
+      .from('chapters')
+      .insert({
+        campaign_id: chapter.campaignId,
+        number: chapter.number,
+        title: chapter.title,
+        opening_narrative: chapter.openingNarrative,
+        atmosphere: chapter.atmosphere,
+        world_clock_duration_hours: chapter.worldClockDurationHours,
+        world_clock_ends_at: chapter.worldClockEndsAt,
+        is_clock_paused: chapter.isClockPaused,
+        status: chapter.status,
+        summary: chapter.summary || null,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapChapter(data);
+  }
+
+  // ==================== SUB-CENAS ====================
+
+  async getSubScenes(chapterId: string): Promise<SubScene[]> {
+    if (!isUuid(chapterId)) return [];
+    const { data, error } = await this.db
+      .from('sub_scenes')
+      .select('*')
+      .eq('chapter_id', chapterId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapSubScene);
+  }
+
+  async createSubScene(
+    subScene: Omit<SubScene, 'id' | 'createdAt'>
+  ): Promise<SubScene> {
+    const validParticipants = (subScene.participantCharacterIds || []).filter((id) =>
+      isUuid(id)
+    );
+    const { data, error } = await this.db
+      .from('sub_scenes')
+      .insert({
+        chapter_id: subScene.chapterId,
+        name: subScene.name,
+        location_note: subScene.locationNote || null,
+        participant_character_ids: validParticipants,
+        is_private: Boolean(subScene.isPrivate),
+        status: subScene.status || 'active',
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapSubScene(data);
+  }
+
+  async updateSubScene(
+    id: string,
+    updates: Partial<SubScene>
+  ): Promise<SubScene> {
+    const payload: Record<string, unknown> = {};
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.locationNote !== undefined)
+      payload.location_note = updates.locationNote;
+    if (updates.participantCharacterIds !== undefined)
+      payload.participant_character_ids = updates.participantCharacterIds.filter(
+        (cid) => isUuid(cid)
+      );
+    if (updates.isPrivate !== undefined) payload.is_private = updates.isPrivate;
+    if (updates.status !== undefined) payload.status = updates.status;
+
+    const { data, error } = await this.db
+      .from('sub_scenes')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapSubScene(data);
+  }
+
+  // ==================== PERSONAGENS ====================
+
+  async getCharacters(campaignId: string): Promise<Character[]> {
+    const { data, error } = await this.db
+      .from('characters_safe')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapCharacter);
+  }
+
+  async getCharacter(id: string): Promise<Character | null> {
+    const { data, error } = await this.db
+      .from('characters_safe')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapCharacter(data) : null;
+  }
+
+  async createCharacter(
+    character: Omit<Character, 'id'>
+  ): Promise<Character> {
+    const userId = await this.getCurrentUserId();
+    const resolvedPlayerId = isUuid(character.playerId)
+      ? character.playerId
+      : userId;
+
+    if (!resolvedPlayerId) {
+      throw new Error('Usuário não autenticado para criar personagem.');
+    }
+
+    const { data, error } = await this.db
+      .from('characters')
+      .insert({
+        campaign_id: character.campaignId,
+        player_id: resolvedPlayerId,
+        player_name: character.playerName,
+        name: character.name,
+        avatar_url: character.avatarUrl || null,
+        avatar_initials: character.avatarInitials,
+        historical_concept: character.historicalConcept,
+        event_bond: character.eventBond,
+        secret_motivation: character.secretMotivation || '',
+        abilities: character.abilities,
+        skills: character.skills,
+        craft_specialty: character.craftSpecialty || null,
+        qualities: character.qualities,
+        flaws: character.flaws,
+        breath_current: character.breathCurrent ?? 3,
+        breath_max: character.breathMax ?? 3,
+        conditions: character.conditions || [],
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapCharacter(data);
+  }
+
+  async updateCharacter(
+    id: string,
+    updates: Partial<Character>
+  ): Promise<Character> {
+    const payload: Record<string, unknown> = {};
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.playerName !== undefined) payload.player_name = updates.playerName;
+    if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
+    if (updates.avatarInitials !== undefined)
+      payload.avatar_initials = updates.avatarInitials;
+    if (updates.historicalConcept !== undefined)
+      payload.historical_concept = updates.historicalConcept;
+    if (updates.eventBond !== undefined) payload.event_bond = updates.eventBond;
+    if (updates.secretMotivation !== undefined)
+      payload.secret_motivation = updates.secretMotivation;
+    if (updates.abilities !== undefined) payload.abilities = updates.abilities;
+    if (updates.skills !== undefined) payload.skills = updates.skills;
+    if (updates.craftSpecialty !== undefined)
+      payload.craft_specialty = updates.craftSpecialty;
+    if (updates.qualities !== undefined) payload.qualities = updates.qualities;
+    if (updates.flaws !== undefined) payload.flaws = updates.flaws;
+    if (updates.breathCurrent !== undefined)
+      payload.breath_current = updates.breathCurrent;
+    if (updates.breathMax !== undefined) payload.breath_max = updates.breathMax;
+    if (updates.conditions !== undefined) payload.conditions = updates.conditions;
+
+    const { data, error } = await this.db
+      .from('characters')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapCharacter(data);
+  }
+
+  // ==================== FEED DA CENA ====================
+
+  async getSceneEntries(chapterId: string): Promise<SceneEntry[]> {
+    const { data, error } = await this.db
+      .from('scene_entries')
+      .select('*')
+      .eq('chapter_id', chapterId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapSceneEntry);
+  }
+
+  async createSceneEntry(
+    entry: Omit<SceneEntry, 'id' | 'createdAt'>
+  ): Promise<SceneEntry> {
+    const userId = await this.getCurrentUserId();
+    const authorId = userId || (isUuid(entry.authorId) ? entry.authorId : null);
+    if (!authorId) {
+      throw new Error('Usuário não autenticado para enviar turno.');
+    }
+
+    // Filtra IDs válidos de UUID (ex: 'gm' não é UUID e o Mestre já lê todos os sussurros via RLS)
+    const validRecipientIds = (entry.recipientIds || []).filter((id) =>
+      isUuid(id)
+    );
+
+    const { data, error } = await this.db
+      .from('scene_entries')
+      .insert({
+        chapter_id: entry.chapterId,
+        sub_scene_id: isUuid(entry.subSceneId) ? entry.subSceneId : null,
+        author_role: entry.authorRole,
+        author_id: authorId,
+        author_name: entry.authorName,
+        character_name: entry.characterName || null,
+        type: entry.type,
+        text_content: entry.textContent,
+        audio_url: entry.audioDataUrl || null,
+        audio_duration_sec: entry.audioDurationSec ?? null,
+        transcript: entry.transcript || null,
+        recipient_ids: validRecipientIds.length > 0 ? validRecipientIds : null,
+        dice_roll: entry.diceRoll || null,
+        roll_request: entry.rollRequest || null,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapSceneEntry(data);
+  }
+
+  async updateSceneEntry(
+    id: string,
+    updates: Partial<SceneEntry>
+  ): Promise<SceneEntry> {
+    const payload: Record<string, unknown> = {};
+    if (updates.textContent !== undefined) payload.text_content = updates.textContent;
+    if (updates.rollRequest !== undefined) payload.roll_request = updates.rollRequest;
+    if (updates.diceRoll !== undefined) payload.dice_roll = updates.diceRoll;
+    if (updates.transcript !== undefined) payload.transcript = updates.transcript;
+    if (updates.isEdited !== undefined) payload.is_edited = updates.isEdited;
+
+    const { data, error } = await this.db
+      .from('scene_entries')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapSceneEntry(data);
+  }
+
+  async deleteSceneEntry(id: string): Promise<void> {
+    const { error } = await this.db.from('scene_entries').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  // ==================== PISTAS & MURAL ====================
+
+  async getClues(campaignId: string): Promise<Clue[]> {
+    const { data, error } = await this.db
+      .from('clues')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapClue);
+  }
+
+  async createClue(clue: Omit<Clue, 'id' | 'createdAt'>): Promise<Clue> {
+    const { data, error } = await this.db
+      .from('clues')
+      .insert({
+        campaign_id: clue.campaignId,
+        title: clue.title,
+        category: clue.category,
+        content: clue.content,
+        image_url: clue.imageUrl || null,
+        historical_note: clue.historicalNote || null,
+        visibility: clue.visibility,
+        owner_character_id: isUuid(clue.ownerCharacterId)
+          ? clue.ownerCharacterId
+          : null,
+        pos_x: clue.posX,
+        pos_y: clue.posY,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapClue(data);
+  }
+
+  async updateClue(id: string, updates: Partial<Clue>): Promise<Clue> {
+    const payload: Record<string, unknown> = {};
+    if (updates.title !== undefined) payload.title = updates.title;
+    if (updates.category !== undefined) payload.category = updates.category;
+    if (updates.content !== undefined) payload.content = updates.content;
+    if (updates.imageUrl !== undefined) payload.image_url = updates.imageUrl;
+    if (updates.historicalNote !== undefined)
+      payload.historical_note = updates.historicalNote;
+    if (updates.visibility !== undefined) payload.visibility = updates.visibility;
+    if (updates.ownerCharacterId !== undefined)
+      payload.owner_character_id = isUuid(updates.ownerCharacterId)
+        ? updates.ownerCharacterId
+        : null;
+    if (updates.posX !== undefined) payload.pos_x = updates.posX;
+    if (updates.posY !== undefined) payload.pos_y = updates.posY;
+
+    const { data, error } = await this.db
+      .from('clues')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapClue(data);
+  }
+
+  async deleteClue(id: string): Promise<void> {
+    const { error } = await this.db.from('clues').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  // ==================== POST-ITS ====================
+
+  async getStickyNotes(campaignId: string): Promise<StickyNote[]> {
+    const { data, error } = await this.db
+      .from('sticky_notes')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapStickyNote);
+  }
+
+  async createStickyNote(note: Omit<StickyNote, 'id'>): Promise<StickyNote> {
+    const { data, error } = await this.db
+      .from('sticky_notes')
+      .insert({
+        campaign_id: note.campaignId,
+        author_name: note.authorName,
+        text: note.text,
+        color: note.color,
+        pos_x: note.posX,
+        pos_y: note.posY,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapStickyNote(data);
+  }
+
+  async updateStickyNote(
+    id: string,
+    updates: Partial<StickyNote>
+  ): Promise<StickyNote> {
+    const payload: Record<string, unknown> = {};
+    if (updates.text !== undefined) payload.text = updates.text;
+    if (updates.color !== undefined) payload.color = updates.color;
+    if (updates.posX !== undefined) payload.pos_x = updates.posX;
+    if (updates.posY !== undefined) payload.pos_y = updates.posY;
+
+    const { data, error } = await this.db
+      .from('sticky_notes')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapStickyNote(data);
+  }
+
+  async deleteStickyNote(id: string): Promise<void> {
+    const { error } = await this.db.from('sticky_notes').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  // ==================== FIOS VERMELHOS ====================
+
+  async getBoardConnections(campaignId: string): Promise<BoardConnection[]> {
+    const { data, error } = await this.db
+      .from('board_connections')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapBoardConnection);
+  }
+
+  async createBoardConnection(
+    conn: Omit<BoardConnection, 'id'>
+  ): Promise<BoardConnection> {
+    const { data, error } = await this.db
+      .from('board_connections')
+      .insert({
+        campaign_id: conn.campaignId,
+        from_clue_id: conn.fromId,
+        to_clue_id: conn.toId,
+        label: conn.label || null,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapBoardConnection(data);
+  }
+
+  async deleteBoardConnection(id: string): Promise<void> {
+    const { error } = await this.db
+      .from('board_connections')
+      .delete()
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  // ==================== CÓDICE HISTÓRICO ====================
+
+  async getCodexEntries(campaignId: string): Promise<CodexEntry[]> {
+    const { data, error } = await this.db
+      .from('codex_entries')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapCodexEntry);
+  }
+
+  async toggleCodexUnlock(
+    id: string,
+    isUnlocked: boolean
+  ): Promise<CodexEntry> {
+    const { data, error } = await this.db
+      .from('codex_entries')
+      .update({ is_unlocked: isUnlocked })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapCodexEntry(data);
+  }
+
+  // ==================== BAR PÓS-SESSÃO ====================
+
+  async getOffGameMessages(campaignId: string): Promise<OffGameMessage[]> {
+    const { data, error } = await this.db
+      .from('offgame_messages')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapOffGameMessage);
+  }
+
+  async createOffGameMessage(
+    msg: Omit<OffGameMessage, 'id' | 'createdAt'>
+  ): Promise<OffGameMessage> {
+    const { data, error } = await this.db
+      .from('offgame_messages')
+      .insert({
+        campaign_id: msg.campaignId,
+        author_name: msg.authorName,
+        text: msg.text,
+        audio_url: msg.audioDataUrl || null,
+        audio_duration_sec: msg.audioDurationSec ?? null,
+        reactions: msg.reactions || {},
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapOffGameMessage(data);
+  }
+
+  async toggleOffGameReaction(
+    messageId: string,
+    emoji: string,
+    authorName: string
+  ): Promise<void> {
+    const { data: current, error: fetchError } = await this.db
+      .from('offgame_messages')
+      .select('reactions')
+      .eq('id', messageId)
+      .single();
+
+    if (fetchError) throw new Error(fetchError.message);
+
+    const reactions: Record<string, string[]> = {
+      ...(current?.reactions || {}),
+    };
+    const list = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+    const idx = list.indexOf(authorName);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push(authorName);
+    }
+
+    if (list.length === 0) {
+      delete reactions[emoji];
+    } else {
+      reactions[emoji] = list;
+    }
+
+    const { error: updateError } = await this.db
+      .from('offgame_messages')
+      .update({ reactions })
+      .eq('id', messageId);
+
+    if (updateError) throw new Error(updateError.message);
+  }
+
+  // ==================== UTILITÁRIO DEMO ====================
+
+  async resetDemoData(): Promise<void> {
+    // Em produção Supabase, não reseta dados reais do banco.
+  }
+
+  // ==================== HELPERS DE MEMBRO & REALTIME ====================
+
+  async joinCampaignAsPlayer(
+    campaignId: string,
+    playerName: string
+  ): Promise<{ role: 'gm' | 'player' }> {
+    const userId = await this.getCurrentUserId();
+    if (!userId) {
+      throw new Error('Usuário não autenticado.');
+    }
+
+    const { data: existing } = await this.db
+      .from('campaign_members')
+      .select('role')
+      .eq('campaign_id', campaignId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (existing) {
+      return { role: existing.role as 'gm' | 'player' };
+    }
+
+    const { error } = await this.db.from('campaign_members').insert({
+      campaign_id: campaignId,
+      user_id: userId,
+      role: 'player',
+      player_name: playerName || 'Viajante',
+    });
+
+    if (error) throw new Error(error.message);
+    return { role: 'player' };
+  }
+
+  async getUserMembership(
+    campaignId: string
+  ): Promise<{ role: 'gm' | 'player'; playerName: string } | null> {
+    const userId = await this.getCurrentUserId();
+    if (!userId) return null;
+
+    const { data } = await this.db
+      .from('campaign_members')
+      .select('role, player_name')
+      .eq('campaign_id', campaignId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (!data) return null;
+    return {
+      role: data.role as 'gm' | 'player',
+      playerName: data.player_name,
+    };
+  }
+
+  subscribeToChronicle(
+    campaignId: string,
+    chapterId: string | undefined,
+    onSyncNeeded: () => void
+  ): () => void {
+    const channel: RealtimeChannel = this.db
+      .channel(`chronicle-${campaignId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'clues',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'sticky_notes',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'board_connections',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'chapters',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'offgame_messages',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'characters',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      );
+
+    if (chapterId && isUuid(chapterId)) {
+      channel
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'scene_entries',
+            filter: `chapter_id=eq.${chapterId}`,
+          },
+          onSyncNeeded
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'sub_scenes',
+            filter: `chapter_id=eq.${chapterId}`,
+          },
+          onSyncNeeded
+        );
+    }
+
+    channel.subscribe();
+
+    return () => {
+      this.db.removeChannel(channel);
+    };
+  }
+}

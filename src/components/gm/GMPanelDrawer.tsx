@@ -1,0 +1,741 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  Chapter,
+  AtmosphereType,
+  Character,
+  SceneEntry,
+  Clue,
+  SubScene,
+} from '@/types/game';
+import { CreateClueModal } from './CreateClueModal';
+import { ChapterSummaryModal } from './ChapterSummaryModal';
+import {
+  X,
+  Sliders,
+  Sparkles,
+  BookOpen,
+  Volume2,
+  Clock,
+  Send,
+  MessageSquare,
+  FilePlus,
+  Users,
+  Compass,
+  CheckCircle,
+  MapPin,
+  Dices,
+  Share2,
+  Lock,
+  Plus,
+} from 'lucide-react';
+
+interface GMPanelDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  chapter: Chapter;
+  subScenes: SubScene[];
+  characters: Character[];
+  entries: SceneEntry[];
+  clues: Clue[];
+  campaignHistoricalPeriod: string;
+  onUpdateChapter: (updates: Partial<Chapter>) => Promise<void>;
+  onCreateClue: (clue: Omit<Clue, 'id' | 'createdAt'>) => Promise<void>;
+  onTriggerCodexEvent: (title: string) => Promise<void>;
+  onCreateSubScene: (subScene: Omit<SubScene, 'id' | 'createdAt'>) => Promise<void>;
+  onToggleSubSceneStatus: (id: string, nextStatus: 'active' | 'closed') => Promise<void>;
+  onOpenRollRequest: () => void;
+  onCopyWhatsAppAlert: () => void;
+  onCloseAndOpenNextChapter?: (payload: {
+    summary: string;
+    nextChapter: {
+      title: string;
+      openingNarrative: string;
+      atmosphere: AtmosphereType;
+      worldClockDurationHours: 24 | 48;
+    };
+  }) => Promise<void>;
+}
+
+export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
+  isOpen,
+  onClose,
+  chapter,
+  subScenes,
+  characters,
+  entries,
+  clues,
+  campaignHistoricalPeriod,
+  onUpdateChapter,
+  onCreateClue,
+  onCreateSubScene,
+  onToggleSubSceneStatus,
+  onOpenRollRequest,
+  onCopyWhatsAppAlert,
+  onCloseAndOpenNextChapter,
+}) => {
+  const [activeTab, setActiveTab] = useState<'control' | 'historian' | 'handout_factory'>('control');
+  const [newSubName, setNewSubName] = useState('');
+  const [newSubNote, setNewSubNote] = useState('');
+  const [newSubPrivate, setNewSubPrivate] = useState(false);
+  const [newSubParticipants, setNewSubParticipants] = useState<string[]>([]);
+  const [isCreatingSub, setIsCreatingSub] = useState(false);
+
+  // Sub-abas de IA na Coxia
+  const [historianQuery, setHistorianQuery] = useState('');
+  const [historianChat, setHistorianChat] = useState<Array<{ role: 'gm' | 'ai'; text: string; isSimulated?: boolean }>>([
+    {
+      role: 'ai',
+      text: 'Saudações, Mestre. Sou seu consultor de época nos bastidores de 1808. Pergunte-me sobre costumes luso-brasileiros, moedas, títulos de nobreza, condições a bordo ou termos oitocentistas.',
+    },
+  ]);
+  const [isLoadingHistorian, setIsLoadingHistorian] = useState(false);
+
+  // Fábrica de Handouts com IA
+  const [handoutPrompt, setHandoutPrompt] = useState('');
+  const [generatedHandoutText, setGeneratedHandoutText] = useState('');
+  const [generatedHandoutStructured, setGeneratedHandoutStructured] = useState<{
+    title: string;
+    category: 'carta' | 'documento' | 'retrato' | 'objeto' | 'anotacao';
+    content: string;
+    historicalNote: string;
+    imagePrompt?: string;
+  } | null>(null);
+  const [isLoadingHandout, setIsLoadingHandout] = useState(false);
+  const [showCreateClueModal, setShowCreateClueModal] = useState(false);
+  const [initialClueData, setInitialClueData] = useState<Partial<Clue> | undefined>(undefined);
+
+  // NPC Coleira Curta
+  const [npcName, setNpcName] = useState('Contramestre Diogo');
+  const [npcRole, setNpcRole] = useState('Marinheiro encarregado das pipas de água');
+  const [npcGoal, setNpcGoal] = useState('Dispensar o jogador sem criar motim');
+  const [npcLimit, setNpcLimit] = useState('Não admitir que o caixote 9 foi remanejado');
+  const [npcPrompt, setNpcPrompt] = useState('O jogador pergunta por que as chaves do porão estavam caídas perto do mastro.');
+  const [npcResponse, setNpcResponse] = useState('');
+  const [isLoadingNPC, setIsLoadingNPC] = useState(false);
+
+  // Modal de Resumo do Capítulo
+  const [showSummaryModal, setShowSummaryModal] = useState(false);
+
+  if (!isOpen) return null;
+
+  // Consultar Historiador IA
+  const handleAskHistorian = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!historianQuery.trim() || isLoadingHistorian) return;
+
+    const q = historianQuery.trim();
+    setHistorianQuery('');
+    setHistorianChat((prev) => [...prev, { role: 'gm', text: q }]);
+    setIsLoadingHistorian(true);
+
+    try {
+      const res = await fetch('/api/ai-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'historian',
+          prompt: q,
+          historicalPeriod: campaignHistoricalPeriod,
+        }),
+      });
+      const data = await res.json();
+      setHistorianChat((prev) => [
+        ...prev,
+        { role: 'ai', text: data.content, isSimulated: data.isSimulated },
+      ]);
+    } catch (err) {
+      console.error(err);
+      setHistorianChat((prev) => [
+        ...prev,
+        { role: 'ai', text: 'Não foi possível consultar o arquivo no momento.' },
+      ]);
+    } finally {
+      setIsLoadingHistorian(false);
+    }
+  };
+
+  // Gerar Handout de Época com IA
+  const handleGenerateHandout = async () => {
+    if (!handoutPrompt.trim() || isLoadingHandout) return;
+
+    setIsLoadingHandout(true);
+    try {
+      const res = await fetch('/api/ai-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'handout',
+          prompt: handoutPrompt.trim(),
+          historicalPeriod: campaignHistoricalPeriod,
+        }),
+      });
+      const data = await res.json();
+      setGeneratedHandoutText(data.content);
+      setGeneratedHandoutStructured(data.structured || null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoadingHandout(false);
+    }
+  };
+
+  // Simular NPC em Coleira Curta
+  const handleSimulateNPC = async () => {
+    if (!npcPrompt.trim() || isLoadingNPC) return;
+
+    setIsLoadingNPC(true);
+    try {
+      const res = await fetch('/api/ai-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'npc_helper',
+          prompt: npcPrompt.trim(),
+          historicalPeriod: campaignHistoricalPeriod,
+          npcContext: {
+            name: npcName,
+            role: npcRole,
+            goal: npcGoal,
+            limit: npcLimit,
+          },
+        }),
+      });
+      const data = await res.json();
+      setNpcResponse(data.content);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoadingNPC(false);
+    }
+  };
+
+  // Abrir Modal de Criação com os dados gerados pela IA
+  const handleSendAsClue = () => {
+    if (generatedHandoutStructured) {
+      setInitialClueData({
+        title: generatedHandoutStructured.title,
+        category: generatedHandoutStructured.category,
+        content: generatedHandoutStructured.content,
+        historicalNote: generatedHandoutStructured.historicalNote,
+      });
+    } else {
+      setInitialClueData({
+        title: 'Despacho Oitocentista Forjado',
+        category: 'documento',
+        content: generatedHandoutText.replace(/###.*/g, '').trim(),
+        historicalNote: 'Documento confidencial gerado pela coxia histórica.',
+      });
+    }
+    setShowCreateClueModal(true);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex justify-end animate-in fade-in">
+      <div className="w-full max-w-xl bg-obsidian-900 border-l border-gold-600/60 h-full flex flex-col shadow-2xl">
+        {/* Cabeçalho do Drawer */}
+        <div className="p-4 border-b border-obsidian-750 flex items-center justify-between bg-obsidian-850">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-gold-500/10 border border-gold-500/40 flex items-center justify-center text-gold-400">
+              <Sliders className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-serif font-bold text-sm sm:text-base text-parchment-100">
+                Painel do Mestre & Coxia com IA
+              </h2>
+              <p className="text-[11px] text-parchment-300">
+                A IA atua apenas nos bastidores; o Mestre conduz o jogo.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1 rounded text-parchment-300 hover:text-parchment-100 hover:bg-obsidian-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Abas do Drawer */}
+        <div className="grid grid-cols-3 border-b border-obsidian-750 bg-obsidian-950 text-xs font-serif font-bold">
+          <button
+            onClick={() => setActiveTab('control')}
+            className={`py-2.5 transition-colors border-b-2 ${
+              activeTab === 'control'
+                ? 'border-gold-500 text-gold-400 bg-obsidian-850'
+                : 'border-transparent text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            Controle de Cena
+          </button>
+          <button
+            onClick={() => setActiveTab('historian')}
+            className={`py-2.5 transition-colors border-b-2 flex items-center justify-center gap-1 ${
+              activeTab === 'historian'
+                ? 'border-gold-500 text-gold-400 bg-obsidian-850'
+                : 'border-transparent text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+            <span>Consultor IA</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('handout_factory')}
+            className={`py-2.5 transition-colors border-b-2 flex items-center justify-center gap-1 ${
+              activeTab === 'handout_factory'
+                ? 'border-gold-500 text-gold-400 bg-obsidian-850'
+                : 'border-transparent text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            <FilePlus className="w-3.5 h-3.5 text-gold-400" />
+            <span>Handouts & NPCs</span>
+          </button>
+        </div>
+
+        {/* CONTEÚDO DAS ABAS */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* ABA 1: CONTROLE DE CENA */}
+          {activeTab === 'control' && (
+            <div className="space-y-4 text-xs">
+              {/* Título do Capítulo */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2">
+                <label className="block font-serif font-bold text-parchment-100">
+                  Título do Capítulo Atual
+                </label>
+                <input
+                  type="text"
+                  value={chapter.title}
+                  onChange={(e) => onUpdateChapter({ title: e.target.value })}
+                  className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-parchment-100 focus:outline-none focus:border-gold-500"
+                />
+              </div>
+
+              {/* Atmosfera Sonora em Execução */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                  <Volume2 className="w-4 h-4 text-gold-500" />
+                  <span>Atmosfera Sonora Procedural</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'mar_caravela', name: 'Ondas do Atlântico' },
+                    { id: 'chuva_lisboa', name: 'Chuva no Tejo' },
+                    { id: 'salao_corte', name: 'Salão da Corte' },
+                    { id: 'porto_noite', name: 'Porto na Penumbra' },
+                    { id: 'silencio', name: 'Silêncio' },
+                  ].map((atm) => (
+                    <button
+                      key={atm.id}
+                      onClick={() => onUpdateChapter({ atmosphere: atm.id as AtmosphereType })}
+                      className={`p-2 rounded-lg border text-left font-serif transition-colors ${
+                        chapter.atmosphere === atm.id
+                          ? 'bg-gold-500/20 border-gold-500 text-gold-300 font-bold'
+                          : 'bg-obsidian-800 border-obsidian-700 text-parchment-300 hover:bg-obsidian-750'
+                      }`}
+                    >
+                      {atm.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Relógio do Mundo (Ajustes de 24h ou 48h) */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                  <Clock className="w-4 h-4 text-gold-500" />
+                  <span>Duração do Relógio do Mundo</span>
+                </div>
+                <div className="flex gap-2">
+                  {[24, 48].map((hours) => (
+                    <button
+                      key={hours}
+                      onClick={() => {
+                        const newEnd = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+                        onUpdateChapter({
+                          worldClockDurationHours: hours as any,
+                          worldClockEndsAt: newEnd,
+                          isClockPaused: false,
+                        });
+                      }}
+                      className={`flex-1 py-2 rounded-lg border font-mono font-bold transition-colors ${
+                        chapter.worldClockDurationHours === hours
+                          ? 'bg-gold-500 text-obsidian-950 border-gold-400'
+                          : 'bg-obsidian-800 text-parchment-300 border-obsidian-700 hover:bg-obsidian-750'
+                      }`}
+                    >
+                      Redefinir para {hours}h
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Ritmo Assíncrono: Solicitar Teste 3d6 & Alerta WhatsApp */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                  <Dices className="w-4 h-4 text-gold-500" />
+                  <span>Ritmo Assíncrono & Chamada</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenRollRequest();
+                    }}
+                    className="py-2 px-2.5 bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/50 text-gold-300 font-serif font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Dices className="w-3.5 h-3.5" />
+                    <span>Solicitar Teste 3d6</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onCopyWhatsAppAlert}
+                    className="py-2 px-2.5 bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-600/50 text-emerald-300 font-serif font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Alertar WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Sub-cenas (Locais Paralelos) */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-3">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                  <MapPin className="w-4 h-4 text-gold-500" />
+                  <span>Sub-cenas (Locais Paralelos)</span>
+                </div>
+
+                {subScenes.length > 0 && (
+                  <div className="space-y-1.5">
+                    {subScenes.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className="flex items-center justify-between gap-2 bg-obsidian-800 border border-obsidian-700 px-2.5 py-2 rounded-lg"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100 truncate">
+                            {sub.isPrivate && <Lock className="w-3 h-3 text-crimson-400 shrink-0" />}
+                            <span className="truncate">{sub.name}</span>
+                          </div>
+                          <span className="text-[10px] text-parchment-300/70 block truncate">
+                            {sub.participantCharacterIds.length} participante(s) •{' '}
+                            {sub.status === 'active' ? 'Ativa' : 'Encerrada'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleSubSceneStatus(
+                              sub.id,
+                              sub.status === 'active' ? 'closed' : 'active'
+                            )
+                          }
+                          className="px-2 py-1 text-[10px] rounded bg-obsidian-750 hover:bg-obsidian-700 text-parchment-200 border border-obsidian-600 shrink-0"
+                        >
+                          {sub.status === 'active' ? 'Encerrar' : 'Reabrir'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-2 border-t border-obsidian-750">
+                  <input
+                    type="text"
+                    value={newSubName}
+                    onChange={(e) => setNewSubName(e.target.value)}
+                    placeholder="Nome do local (ex: Câmara do Capitão)"
+                    className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 placeholder-parchment-300/40 focus:outline-none focus:border-gold-500"
+                  />
+                  <input
+                    type="text"
+                    value={newSubNote}
+                    onChange={(e) => setNewSubNote(e.target.value)}
+                    placeholder="Nota de ambiente (opcional)"
+                    className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 placeholder-parchment-300/40 focus:outline-none focus:border-gold-500"
+                  />
+                  <label className="flex items-center gap-2 text-[11px] text-parchment-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newSubPrivate}
+                      onChange={(e) => setNewSubPrivate(e.target.checked)}
+                      className="rounded border-obsidian-600"
+                    />
+                    <span>Sub-cena privada (apenas participantes e Mestre enxergam)</span>
+                  </label>
+                  <div className="flex flex-wrap gap-1">
+                    {characters.map((c) => {
+                      const selected = newSubParticipants.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setNewSubParticipants((prev) =>
+                              selected
+                                ? prev.filter((id) => id !== c.id)
+                                : [...prev, c.id]
+                            )
+                          }
+                          className={`px-2 py-0.5 rounded-full text-[10px] border transition-colors ${
+                            selected
+                              ? 'bg-gold-500/20 border-gold-500 text-gold-300 font-semibold'
+                              : 'bg-obsidian-800 border-obsidian-700 text-parchment-300/70'
+                          }`}
+                        >
+                          {c.name.split(' ')[0]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!newSubName.trim() || isCreatingSub}
+                    onClick={async () => {
+                      if (!newSubName.trim()) return;
+                      setIsCreatingSub(true);
+                      try {
+                        await onCreateSubScene({
+                          chapterId: chapter.id,
+                          name: newSubName.trim(),
+                          locationNote: newSubNote.trim() || undefined,
+                          participantCharacterIds: newSubParticipants,
+                          isPrivate: newSubPrivate,
+                          status: 'active',
+                        });
+                        setNewSubName('');
+                        setNewSubNote('');
+                        setNewSubPrivate(false);
+                        setNewSubParticipants([]);
+                      } finally {
+                        setIsCreatingSub(false);
+                      }
+                    }}
+                    className="w-full py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-600/50 text-gold-300 font-serif font-bold rounded-lg flex items-center justify-center gap-1 disabled:opacity-40"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isCreatingSub ? 'Criando...' : 'Criar Sub-cena'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Encerrar Capítulo e Gerar Resumo */}
+              <div className="bg-gradient-to-br from-gold-950/40 to-obsidian-850 border border-gold-600/50 p-4 rounded-xl space-y-2">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-gold-300">
+                  <CheckCircle className="w-4 h-4" />
+                  <span>Conclusão & Diário da Crônica</span>
+                </div>
+                <p className="text-[11px] text-parchment-300 leading-relaxed">
+                  Compila automaticamente os turnos mais impactantes, rolagens críticas e evidências desenterradas em um belo pergaminho de fechamento.
+                </p>
+                <button
+                  onClick={() => setShowSummaryModal(true)}
+                  className="w-full py-2.5 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold rounded-lg shadow-gold-glow transition-all"
+                >
+                  Encerrar Capítulo & Ver Resumo Oficial
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ABA 2: CONSULTOR HISTÓRICO IA */}
+          {activeTab === 'historian' && (
+            <div className="flex flex-col h-full space-y-3">
+              <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[400px] pr-1">
+                {historianChat.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-xl text-xs leading-relaxed ${
+                      msg.role === 'gm'
+                        ? 'bg-obsidian-800 border border-gold-600/40 text-parchment-100 ml-4'
+                        : 'bg-obsidian-850 border border-obsidian-750 text-parchment-200 mr-4 font-serif'
+                    }`}
+                  >
+                    <div className="font-bold text-[10px] text-gold-400 uppercase tracking-wider mb-1">
+                      {msg.role === 'gm' ? 'Você (Mestre)' : 'Historiador da Coxia'}
+                    </div>
+                    <p className="whitespace-pre-line">{msg.text}</p>
+                    {msg.isSimulated && (
+                      <span className="block text-[9px] text-parchment-300/40 mt-1 italic">
+                        Resposta histórica de época (modo simulado)
+                      </span>
+                    )}
+                  </div>
+                ))}
+                {isLoadingHistorian && (
+                  <div className="p-3 bg-obsidian-850 rounded-xl text-xs text-gold-400 font-serif animate-pulse">
+                    Consultando anais do Tejo e documentos de 1808...
+                  </div>
+                )}
+              </div>
+
+              {/* Sugestões de Dúvidas Rápidas */}
+              <div className="flex flex-wrap gap-1 pt-1">
+                {['Moeda em 1808?', 'Como era o selo de cera?', 'Comida e água na travessia?'].map(
+                  (sug) => (
+                    <button
+                      key={sug}
+                      type="button"
+                      onClick={() => setHistorianQuery(sug)}
+                      className="px-2 py-1 text-[10px] bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300 rounded border border-obsidian-700 transition-colors"
+                    >
+                      {sug}
+                    </button>
+                  )
+                )}
+              </div>
+
+              {/* Input de Pergunta */}
+              <form onSubmit={handleAskHistorian} className="flex gap-2 pt-2 border-t border-obsidian-750">
+                <input
+                  type="text"
+                  value={historianQuery}
+                  onChange={(e) => setHistorianQuery(e.target.value)}
+                  placeholder="Ex: Como se tratava um nobre fidalgo em 1808?"
+                  className="flex-1 bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-xs text-parchment-100 focus:outline-none focus:border-gold-500 placeholder-parchment-300/40"
+                />
+                <button
+                  type="submit"
+                  disabled={!historianQuery.trim() || isLoadingHistorian}
+                  className="px-3 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 rounded-lg font-serif font-bold text-xs shadow-gold-glow disabled:opacity-40"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* ABA 3: FÁBRICA DE HANDOUTS & NPCS EM COLEIRA CURTA */}
+          {activeTab === 'handout_factory' && (
+            <div className="space-y-5 text-xs">
+              {/* Seção 1: Redação de Handout de Época */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                  <FilePlus className="w-4 h-4 text-gold-500" />
+                  <span>Gerador de Handouts Históricos</span>
+                </div>
+                <textarea
+                  rows={2}
+                  value={handoutPrompt}
+                  onChange={(e) => setHandoutPrompt(e.target.value)}
+                  placeholder="Ex: Bilhete apressado de um marinheiro alertando sobre caixas trocadas no porão..."
+                  className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg p-2.5 text-xs text-parchment-100 focus:outline-none focus:border-gold-500 resize-none"
+                />
+                <button
+                  onClick={handleGenerateHandout}
+                  disabled={isLoadingHandout || !handoutPrompt.trim()}
+                  className="w-full py-2 bg-obsidian-750 hover:bg-obsidian-700 border border-gold-600/40 text-gold-400 font-serif font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isLoadingHandout ? 'Redigindo em estilo oitocentista...' : 'Redigir Documento com IA'}</span>
+                </button>
+
+                {generatedHandoutText && (
+                  <div className="mt-3 bg-parchment-100 text-parchment-900 p-3 rounded-xl border border-gold-600 space-y-2">
+                    <pre className="font-serif text-[11px] whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
+                      {generatedHandoutText}
+                    </pre>
+                    <button
+                      onClick={handleSendAsClue}
+                      className="w-full py-1.5 bg-crimson-700 hover:bg-crimson-600 text-parchment-100 font-serif font-bold rounded-lg text-xs transition-colors"
+                    >
+                      Transferir direto para Nova Pista
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Seção 2: Atuação de NPC em Coleira Curta */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                  <Users className="w-4 h-4 text-gold-500" />
+                  <span>NPC em Coleira Curta (Assistente de Interpretação)</span>
+                </div>
+                <p className="text-[11px] text-parchment-300">
+                  Simula uma fala rápida respeitando rigidamente os limites impostos pelo Mestre.
+                </p>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] text-parchment-300 block mb-0.5">Nome do NPC</label>
+                    <input
+                      type="text"
+                      value={npcName}
+                      onChange={(e) => setNpcName(e.target.value)}
+                      className="w-full bg-obsidian-800 border border-obsidian-600 rounded p-1.5 text-[11px] text-parchment-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-parchment-300 block mb-0.5">Papel / Ofício</label>
+                    <input
+                      type="text"
+                      value={npcRole}
+                      onChange={(e) => setNpcRole(e.target.value)}
+                      className="w-full bg-obsidian-800 border border-obsidian-600 rounded p-1.5 text-[11px] text-parchment-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-crimson-400 block mb-0.5">Limite Inviolável do NPC</label>
+                  <input
+                    type="text"
+                    value={npcLimit}
+                    onChange={(e) => setNpcLimit(e.target.value)}
+                    placeholder="Ex: Não revelar quem tem a chave do caixote"
+                    className="w-full bg-crimson-950/60 border border-crimson-800 rounded p-1.5 text-[11px] text-red-200"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-parchment-300 block mb-0.5">Ação do Jogador</label>
+                  <input
+                    type="text"
+                    value={npcPrompt}
+                    onChange={(e) => setNpcPrompt(e.target.value)}
+                    className="w-full bg-obsidian-800 border border-obsidian-600 rounded p-1.5 text-[11px] text-parchment-100"
+                  />
+                </div>
+
+                <button
+                  onClick={handleSimulateNPC}
+                  disabled={isLoadingNPC}
+                  className="w-full py-1.5 bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-600 text-parchment-200 rounded font-serif text-xs transition-colors"
+                >
+                  {isLoadingNPC ? 'Operando NPC...' : 'Gerar Fala de Época do NPC'}
+                </button>
+
+                {npcResponse && (
+                  <div className="bg-obsidian-900 border border-gold-600/40 p-3 rounded-lg text-xs font-serif leading-relaxed text-parchment-100 whitespace-pre-line">
+                    {npcResponse}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Modal de Criação de Pistas Preenchido ou Manual */}
+      <CreateClueModal
+        isOpen={showCreateClueModal}
+        onClose={() => setShowCreateClueModal(false)}
+        campaignId={chapter.campaignId}
+        characters={characters}
+        initialData={initialClueData}
+        onCreateClue={onCreateClue}
+      />
+
+      {/* Modal de Síntese Oficial do Capítulo */}
+      <ChapterSummaryModal
+        isOpen={showSummaryModal}
+        onClose={() => setShowSummaryModal(false)}
+        chapter={chapter}
+        entries={entries}
+        clues={clues}
+        onCloseAndOpenNextChapter={onCloseAndOpenNextChapter}
+      />
+    </div>
+  );
+};

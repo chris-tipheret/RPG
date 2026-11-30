@@ -1,0 +1,272 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import {
+  getRepository,
+  isSupabaseConfigured,
+  SupabaseRepository,
+} from '@/lib/repository';
+import { getBrowserSupabaseClient } from '@/lib/supabase/client';
+import { Campaign, Character } from '@/types/game';
+import { CharacterWizard } from '@/components/character/CharacterWizard';
+import {
+  Compass,
+  Mail,
+  CheckCircle2,
+  AlertCircle,
+  ArrowLeft,
+  Scroll,
+} from 'lucide-react';
+
+export default function JoinByInvitePage() {
+  const params = useParams();
+  const router = useRouter();
+  const rawCode = (params?.inviteCode as string) || '';
+  const inviteCode = rawCode.trim().toUpperCase();
+
+  const repo = getRepository();
+  const supabaseEnabled = isSupabaseConfigured();
+
+  const [status, setStatus] = useState<
+    'loading' | 'needs_auth' | 'needs_character' | 'not_found' | 'error'
+  >('loading');
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [userId, setUserId] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Estado do formulário inline de Magic Link
+  const [email, setEmail] = useState('');
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+
+  useEffect(() => {
+    if (!inviteCode) {
+      setStatus('not_found');
+      return;
+    }
+
+    const runOnboarding = async () => {
+      try {
+        // Modo Demo (LocalStorage): redireciona direto para a crônica
+        if (!supabaseEnabled) {
+          const camp = await repo.getCampaignByInviteCode(inviteCode);
+          if (camp) {
+            router.replace(`/cronica/${camp.id}`);
+          } else {
+            setStatus('not_found');
+          }
+          return;
+        }
+
+        // Modo Multiplayer Real (Supabase)
+        const supabase = getBrowserSupabaseClient();
+        const { data: userData } = await supabase.auth.getUser();
+        const user = userData.user;
+
+        if (!user) {
+          setStatus('needs_auth');
+          return;
+        }
+
+        setUserId(user.id);
+
+        const camp = await repo.getCampaignByInviteCode(inviteCode);
+        if (!camp) {
+          setStatus('not_found');
+          return;
+        }
+        setCampaign(camp);
+
+        const supaRepo = repo as SupabaseRepository;
+        const membership = await supaRepo.joinCampaignAsPlayer(
+          camp.id,
+          user.email?.split('@')[0] || 'Viajante'
+        );
+
+        const chars = await repo.getCharacters(camp.id);
+        const myChar = chars.find((c) => c.playerId === user.id);
+
+        if (myChar || membership.role === 'gm') {
+          router.replace(`/cronica/${camp.id}`);
+          return;
+        }
+
+        // Jogador novo nesta crônica sem ficha: abre o Wizard Modelo A
+        setStatus('needs_character');
+      } catch (err) {
+        console.error('Erro no onboarding por convite:', err);
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível processar o convite.'
+        );
+        setStatus('error');
+      }
+    };
+
+    runOnboarding();
+  }, [inviteCode, supabaseEnabled]);
+
+  const handleSendMagicLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+
+    setIsSendingOtp(true);
+    setErrorMsg('');
+    try {
+      const supabase = getBrowserSupabaseClient();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        `/entrar/${inviteCode}`
+      )}`;
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: redirectTo },
+      });
+      if (error) {
+        setErrorMsg(error.message);
+      } else {
+        setOtpSent(true);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Erro ao enviar link mágico.'
+      );
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
+
+  const handleCharacterCreated = async (newChar: Omit<Character, 'id'>) => {
+    if (!campaign) return;
+    await repo.createCharacter({
+      ...newChar,
+      playerId: userId || newChar.playerId,
+    });
+    router.replace(`/cronica/${campaign.id}`);
+  };
+
+  if (status === 'loading') {
+    return (
+      <main className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center p-4 text-parchment-200">
+        <div className="w-10 h-10 rounded-full border-2 border-gold-500 border-t-transparent animate-spin mb-4" />
+        <h2 className="font-serif text-lg font-bold">
+          Verificando Convite {inviteCode}...
+        </h2>
+        <p className="text-xs text-parchment-300/60 mt-1">
+          Preparando seu ingresso na crônica histórica.
+        </p>
+      </main>
+    );
+  }
+
+  if (status === 'needs_character' && campaign) {
+    return (
+      <main className="min-h-screen bg-obsidian-950 text-parchment-200 p-4 flex flex-col items-center justify-center">
+        <div className="max-w-lg w-full text-center space-y-2 mb-4">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 font-serif text-xs">
+            <Scroll className="w-3.5 h-3.5" />
+            <span>Convite Aceito: {campaign.title}</span>
+          </span>
+          <p className="text-xs text-parchment-300/80">
+            Antes de entrar na cena, forje sua ficha histórica (Modelo A).
+          </p>
+        </div>
+
+        <CharacterWizard
+          isOpen={true}
+          onClose={() => router.replace(`/cronica/${campaign.id}`)}
+          campaignId={campaign.id}
+          onCharacterCreated={handleCharacterCreated}
+        />
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-obsidian-950 text-parchment-200 flex items-center justify-center p-4 relative overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(#24211D_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
+
+      <div className="max-w-md w-full bg-obsidian-900 border border-gold-600/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 relative z-10">
+        <div className="text-center space-y-2">
+          <div className="w-12 h-12 rounded-full wax-seal mx-auto flex items-center justify-center border border-gold-500/40 shadow-lg">
+            <Compass className="w-6 h-6 text-parchment-200" />
+          </div>
+          <span className="inline-block text-[11px] font-mono text-gold-400 bg-obsidian-850 border border-gold-600/40 px-2.5 py-0.5 rounded-full">
+            Convite: {inviteCode}
+          </span>
+          <h1 className="font-serif font-bold text-xl sm:text-2xl text-parchment-100">
+            {status === 'not_found'
+              ? 'Crônica não encontrada'
+              : status === 'error'
+              ? 'Erro ao entrar'
+              : 'Entre para jogar na mesa'}
+          </h1>
+        </div>
+
+        {status === 'needs_auth' &&
+          (otpSent ? (
+            <div className="bg-emerald-950/40 border border-emerald-600/50 rounded-2xl p-5 text-center space-y-3">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+              <p className="text-xs text-parchment-200 leading-relaxed">
+                Link mágico enviado para{' '}
+                <strong className="text-gold-300">{email}</strong>! Toque no link do seu e-mail para entrar na crônica e criar sua ficha.
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleSendMagicLink} className="space-y-4">
+              <p className="text-xs text-parchment-300/80 text-center leading-relaxed">
+                Informe seu e-mail para receber o link de acesso instantâneo e criar seu personagem nesta crônica.
+              </p>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu-email@exemplo.com"
+                  className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                />
+              </div>
+              {errorMsg && (
+                <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
+                  <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={isSendingOtp || !email.trim()}
+                className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
+              >
+                {isSendingOtp ? 'Enviando...' : 'Receber Link Mágico'}
+              </button>
+            </form>
+          ))}
+
+        {(status === 'not_found' || status === 'error') && (
+          <div className="bg-crimson-950/50 border border-crimson-700/60 rounded-2xl p-4 text-center space-y-2">
+            <AlertCircle className="w-7 h-7 text-crimson-400 mx-auto" />
+            <p className="text-xs text-red-200">
+              {status === 'not_found'
+                ? `Nenhuma crônica encontrada com o código "${inviteCode}". Peça ao Mestre para confirmar o código.`
+                : errorMsg}
+            </p>
+          </div>
+        )}
+
+        <div className="pt-2 border-t border-obsidian-800 text-center">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs text-parchment-300/70 hover:text-gold-400 transition-colors font-serif"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Voltar para a Página Inicial</span>
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,1314 @@
+import { AtmosphereType, DiceRollTier } from '@/types/game';
+
+export type MusicTrackType =
+  | 'tema_travessia'
+  | 'tema_misterio'
+  | 'tema_corte'
+  | 'tema_taverna'
+  | 'silencio';
+
+export interface AudioEngineState {
+  currentAtmosphere: AtmosphereType;
+  currentMusic: MusicTrackType;
+  isMuted: boolean;
+  masterVolume: number;
+  musicVolume: number;
+  ambienceVolume: number;
+  sfxVolume: number;
+  isAudioUnlocked: boolean;
+}
+
+/**
+ * WebAudioAtmosphereEngine
+ *
+ * Sintetizador procedural em tempo real usando a Web Audio API nativa.
+ * Arquitetura de 3 barramentos com compressor master e sequenciador musical oitocentista (1808):
+ *
+ * BARRAMENTOS:
+ * - musicGain    -> masterGain
+ * - ambienceGain -> masterGain
+ * - sfxGain      -> masterGain
+ * - masterGain   -> DynamicsCompressorNode -> ctx.destination
+ *
+ * TEMAS MUSICAIS HISTÓRICOS (Procedurais nativos, sem MP3 externo):
+ * - 'tema_travessia': Travessia do Atlântico (Cravo barroco arpejado + cordas graves em Ré menor)
+ * - 'tema_misterio': Sombras no Paiol (Pizzicato tenso + viola da gamba em Sol menor)
+ * - 'tema_corte': Minueto do Paço Real (Cravo de câmara e flauta doce em Fá maior)
+ * - 'tema_taverna': Cais de Belém / Taverna (Viola luso-brasileira dedilhada em compasso náutico)
+ * - 'silencio': Silêncio musical
+ *
+ * AMBIÊNCIAS PROCEDURAIS:
+ * - 'mar_caravela': Vagas oceânicas profundas + marulho + rangidos periódicos de vigas de carvalho
+ * - 'chuva_lisboa': Precipitação contínua + pingos d'água estocásticos em pedra
+ * - 'salao_corte': Drone ressonante grave abafado + eco de corte
+ * - 'porto_noite': Brisa noturna litorânea em baixa frequência
+ *
+ * EFEITOS SONOROS TÁTEIS (SFX):
+ * - playDiceRollSound(): Chacoalhar na mão + rolagem na madeira de mogno (0ms-550ms)
+ * - playDiceImpact(freq, intensity, pan): Pouso de cada dado individual com StereoPanner real (650ms, 1200ms, 1750ms)
+ * - playDiceRevealSound(tier): Clímax harmônico condizente com a categoria histórica
+ * - playWaxSeal(): Sinete de latão prensando cera carmesim quente com alfinete
+ * - playParchment(): Ruído tátil de pergaminho de algodão/trapo sendo desdobrado
+ * - playSuspenseTone(): Pulso tenso pré-rolagem
+ * - playQuillScratch(): Pena de ganso riscando papel com tinta ferrogálica
+ */
+export class WebAudioAtmosphereEngine {
+  private ctx: AudioContext | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private ambienceGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+
+  private currentAtmosphere: AtmosphereType = 'silencio';
+  private currentMusic: MusicTrackType = 'silencio';
+  private isMuted: boolean = false;
+  private masterVolume: number = 0.5;
+  private musicVolume: number = 0.4;
+  private ambienceVolume: number = 0.35;
+  private sfxVolume: number = 0.7;
+  private isAudioUnlocked: boolean = false;
+
+  // Gerenciamento de nós ativos e temporizadores
+  private activeAmbienceNodes: { stop?: () => void; disconnect: () => void }[] = [];
+  private ambienceTimers: any[] = [];
+  private musicTimers: any[] = [];
+  private activeMusicNodes: { stop?: () => void; disconnect: () => void }[] = [];
+
+  // Inscrições de ouvintes de estado
+  private subscribers: Set<(state: AudioEngineState) => void> = new Set();
+
+  constructor() {
+    // Inicialização sob demanda
+  }
+
+  // =========================================================================
+  // INICIALIZAÇÃO E BARRAMENTOS DE ÁUDIO
+  // =========================================================================
+
+  private initContext() {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+
+        // Compressor de dinâmica final (previne distorções e clipping)
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-16, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(24, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(4.0, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+        this.compressor.connect(this.ctx.destination);
+
+        // Barramento Master
+        this.masterGain = this.ctx.createGain();
+        const effectiveMaster = this.isMuted ? 0 : this.masterVolume;
+        this.masterGain.gain.setValueAtTime(effectiveMaster, this.ctx.currentTime);
+        this.masterGain.connect(this.compressor);
+
+        // Barramento de Música
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.gain.setValueAtTime(this.musicVolume, this.ctx.currentTime);
+        this.musicGain.connect(this.masterGain);
+
+        // Barramento de Ambiência
+        this.ambienceGain = this.ctx.createGain();
+        this.ambienceGain.gain.setValueAtTime(this.ambienceVolume, this.ctx.currentTime);
+        this.ambienceGain.connect(this.masterGain);
+
+        // Barramento de SFX
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
+        this.sfxGain.connect(this.masterGain);
+      }
+    }
+
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  public async unlockAudio(): Promise<boolean> {
+    this.initContext();
+    if (!this.ctx) return false;
+
+    try {
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume();
+      }
+      // Micro-pulso silencioso para assegurar autorização de áudio em navegadores mobile
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.00001, this.ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + 0.005);
+      this.isAudioUnlocked = true;
+      this.notifyState();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // =========================================================================
+  // GESTÃO DE ESTADO E INSCRIÇÕES
+  // =========================================================================
+
+  public getState(): AudioEngineState {
+    return {
+      currentAtmosphere: this.currentAtmosphere,
+      currentMusic: this.currentMusic,
+      isMuted: this.isMuted,
+      masterVolume: this.masterVolume,
+      musicVolume: this.musicVolume,
+      ambienceVolume: this.ambienceVolume,
+      sfxVolume: this.sfxVolume,
+      isAudioUnlocked: this.isAudioUnlocked,
+    };
+  }
+
+  public subscribe(cb: (state: AudioEngineState) => void): () => void {
+    this.subscribers.add(cb);
+    try {
+      cb(this.getState());
+    } catch (e) {}
+    return () => {
+      this.subscribers.delete(cb);
+    };
+  }
+
+  private notifyState() {
+    const s = this.getState();
+    this.subscribers.forEach((cb) => {
+      try {
+        cb(s);
+      } catch (e) {}
+    });
+  }
+
+  // =========================================================================
+  // CONTROLE DE VOLUMES E MUTE
+  // =========================================================================
+
+  public setVolume(val: number) {
+    this.setMasterVolume(val);
+  }
+
+  public setMasterVolume(val: number) {
+    this.masterVolume = Math.max(0, Math.min(1, val));
+    if (this.masterGain && this.ctx) {
+      const target = this.isMuted ? 0 : this.masterVolume;
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.05);
+    }
+    this.notifyState();
+  }
+
+  public setMusicVolume(val: number) {
+    this.musicVolume = Math.max(0, Math.min(1, val));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.05);
+    }
+    this.notifyState();
+  }
+
+  public setAmbienceVolume(val: number) {
+    this.ambienceVolume = Math.max(0, Math.min(1, val));
+    if (this.ambienceGain && this.ctx) {
+      this.ambienceGain.gain.setTargetAtTime(this.ambienceVolume, this.ctx.currentTime, 0.05);
+    }
+    this.notifyState();
+  }
+
+  public setSfxVolume(val: number) {
+    this.sfxVolume = Math.max(0, Math.min(1, val));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.05);
+    }
+    this.notifyState();
+  }
+
+  public toggleMute(): boolean {
+    this.isMuted = !this.isMuted;
+    if (this.masterGain && this.ctx) {
+      const target = this.isMuted ? 0 : this.masterVolume;
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.05);
+    }
+    this.notifyState();
+    return this.isMuted;
+  }
+
+  public getIsMuted(): boolean {
+    return this.isMuted;
+  }
+
+  public getVolume(): number {
+    return this.masterVolume;
+  }
+
+  public getMasterVolume(): number {
+    return this.masterVolume;
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public getAmbienceVolume(): number {
+    return this.ambienceVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  public getCurrentAtmosphere(): AtmosphereType {
+    return this.currentAtmosphere;
+  }
+
+  public getCurrentMusic(): MusicTrackType {
+    return this.currentMusic;
+  }
+
+  // =========================================================================
+  // SEQUENCIADOR E SINTETIZADOR MUSICAL PROCEDURAL (1808)
+  // =========================================================================
+
+  public playMusic(track: MusicTrackType) {
+    this.initContext();
+    this.stopMusic();
+
+    this.currentMusic = track;
+    this.notifyState();
+
+    if (track === 'silencio' || !this.ctx || !this.musicGain) return;
+
+    switch (track) {
+      case 'tema_travessia':
+        this.startTemaTravessia();
+        break;
+      case 'tema_misterio':
+        this.startTemaMisterio();
+        break;
+      case 'tema_corte':
+        this.startTemaCorte();
+        break;
+      case 'tema_taverna':
+        this.startTemaTaverna();
+        break;
+    }
+  }
+
+  public stopMusic() {
+    for (const t of this.musicTimers) {
+      clearInterval(t);
+      clearTimeout(t);
+    }
+    this.musicTimers = [];
+
+    for (const node of this.activeMusicNodes) {
+      try {
+        if (node.stop) node.stop();
+        node.disconnect();
+      } catch (e) {}
+    }
+    this.activeMusicNodes = [];
+    this.currentMusic = 'silencio';
+    this.notifyState();
+  }
+
+  /**
+   * TEMA 1: Travessia do Atlântico ('tema_travessia')
+   * Ré menor melancólico e solene (Cravo oitocentista arpejado + cordas graves)
+   */
+  private startTemaTravessia() {
+    if (!this.ctx || !this.musicGain) return;
+
+    // Progressão harmônica em 6/8: Dm -> Bb -> F -> A7
+    const chords = [
+      { bass: 73.42, notes: [146.83, 174.61, 220.0, 293.66, 349.23, 440.0] }, // Dm
+      { bass: 58.27, notes: [116.54, 174.61, 233.08, 293.66, 349.23, 466.16] }, // Bb
+      { bass: 87.31, notes: [174.61, 220.0, 261.63, 349.23, 440.0, 523.25] }, // F
+      { bass: 55.0, notes: [110.0, 164.81, 220.0, 277.18, 329.63, 440.0] }, // A7
+    ];
+
+    let chordIdx = 0;
+    let arpeggioStep = 0;
+    const stepIntervalMs = 380;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.currentMusic !== 'tema_travessia') return;
+      const now = this.ctx.currentTime;
+      const currentChord = chords[chordIdx];
+
+      // Baixo de cordas sustentado no início de cada compasso (a cada 6 passos)
+      if (arpeggioStep === 0) {
+        this.synthesizeBowedString(now, currentChord.bass, 2.2, 0.22);
+      }
+
+      // Cravo arpejado (padrão quebrado clássico)
+      const noteIdx = [0, 1, 2, 4, 3, 1][arpeggioStep % 6];
+      const freq = currentChord.notes[noteIdx % currentChord.notes.length];
+      this.synthesizeHarpsichordPluck(now, freq, 0.16);
+
+      arpeggioStep++;
+      if (arpeggioStep >= 6) {
+        arpeggioStep = 0;
+        chordIdx = (chordIdx + 1) % chords.length;
+      }
+    };
+
+    tick();
+    const timer = setInterval(tick, stepIntervalMs);
+    this.musicTimers.push(timer);
+  }
+
+  /**
+   * TEMA 2: Sombras no Paiol ('tema_misterio')
+   * Pizzicato grave tenso + viola da gamba e arpejos discretos em Sol menor
+   */
+  private startTemaMisterio() {
+    if (!this.ctx || !this.musicGain) return;
+
+    // Escala menor harmônica / mistério (Gm): G2, Bb2, C3, C#3, D3, F3
+    const bassline = [98.0, 116.54, 130.81, 138.59, 146.83, 138.59, 116.54, 98.0];
+    const highMotif = [392.0, 466.16, 523.25, 587.33, 466.16, 392.0, 369.99, 392.0];
+    let step = 0;
+    const stepIntervalMs = 520;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.currentMusic !== 'tema_misterio') return;
+      const now = this.ctx.currentTime;
+
+      // Pizzicato grave pontual
+      const bFreq = bassline[step % bassline.length];
+      this.synthesizePizzicato(now, bFreq, 0.25);
+
+      // Frase sutil de viola da gamba em contratempo
+      if (step % 2 === 1) {
+        const hFreq = highMotif[(step >> 1) % highMotif.length];
+        this.synthesizeBowedString(now, hFreq, 1.1, 0.14);
+      }
+
+      step++;
+    };
+
+    tick();
+    const timer = setInterval(tick, stepIntervalMs);
+    this.musicTimers.push(timer);
+  }
+
+  /**
+   * TEMA 3: Minueto do Paço Real ('tema_corte')
+   * Minueto cortesão em Fá maior (Cravo de câmara e flauta doce barroca em 3/4)
+   */
+  private startTemaCorte() {
+    if (!this.ctx || !this.musicGain) return;
+
+    const melody = [
+      { f: 349.23, d: 0.4 }, // F4
+      { f: 392.0, d: 0.4 }, // G4
+      { f: 440.0, d: 0.4 }, // A4
+      { f: 523.25, d: 0.8 }, // C5
+      { f: 440.0, d: 0.4 }, // A4
+      { f: 349.23, d: 0.6 }, // F4
+      { f: 329.63, d: 0.3 }, // E4
+      { f: 349.23, d: 0.9 }, // F4
+    ];
+
+    const accompaniment = [
+      [174.61, 261.63, 349.23], // F
+      [174.61, 261.63, 349.23],
+      [130.81, 196.0, 261.63], // C
+      [146.83, 220.0, 349.23], // Dm
+    ];
+
+    let beat = 0;
+    const beatIntervalMs = 460;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.currentMusic !== 'tema_corte') return;
+      const now = this.ctx.currentTime;
+
+      // Acompanhamento de cravo da corte
+      const chord = accompaniment[Math.floor(beat / 3) % accompaniment.length];
+      if (beat % 3 === 0) {
+        this.synthesizeHarpsichordPluck(now, chord[0], 0.18);
+      } else {
+        this.synthesizeHarpsichordPluck(now, chord[1], 0.12);
+        this.synthesizeHarpsichordPluck(now + 0.02, chord[2], 0.12);
+      }
+
+      // Flauta barroca ornamental
+      const mNote = melody[beat % melody.length];
+      this.synthesizeBaroqueFlute(now, mNote.f, mNote.d, 0.18);
+
+      beat++;
+    };
+
+    tick();
+    const timer = setInterval(tick, beatIntervalMs);
+    this.musicTimers.push(timer);
+  }
+
+  /**
+   * TEMA 4: Cais de Belém / Taverna ('tema_taverna')
+   * Viola de arame / alaúde luso-brasileira dedilhada em compasso animado (6/8 marítimo)
+   */
+  private startTemaTaverna() {
+    if (!this.ctx || !this.musicGain) return;
+
+    const strumPatterns = [
+      [110.0, 164.81, 220.0, 261.63, 329.63], // Am
+      [82.41, 123.47, 164.81, 246.94, 329.63], // E
+      [146.83, 220.0, 293.66, 349.23, 440.0], // Dm
+      [110.0, 164.81, 220.0, 261.63, 329.63], // Am
+    ];
+
+    let bar = 0;
+    let subBeat = 0;
+    const subBeatMs = 210;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.currentMusic !== 'tema_taverna') return;
+      const now = this.ctx.currentTime;
+      const chord = strumPatterns[bar % strumPatterns.length];
+
+      if (subBeat === 0) {
+        chord.forEach((freq, idx) => {
+          this.synthesizeLutePluck(now + idx * 0.014, freq, 0.2);
+        });
+        this.playWoodDieClick(now, 160, 0.5);
+      } else if (subBeat === 2 || subBeat === 3 || subBeat === 5) {
+        const pickFreq = chord[(subBeat + 1) % chord.length];
+        this.synthesizeLutePluck(now, pickFreq, 0.14);
+      }
+
+      subBeat++;
+      if (subBeat >= 6) {
+        subBeat = 0;
+        bar++;
+      }
+    };
+
+    tick();
+    const timer = setInterval(tick, subBeatMs);
+    this.musicTimers.push(timer);
+  }
+
+  // =========================================================================
+  // INSTRUMENTOS PROCEDURAIS (TIMBRES DE ÉPOCA)
+  // =========================================================================
+
+  private synthesizeHarpsichordPluck(time: number, freq: number, amplitude: number) {
+    if (!this.ctx || !this.musicGain) return;
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(freq, time);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2.01, time);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(Math.min(6500, freq * 3.2), time);
+    filter.Q.setValueAtTime(2.2, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.75);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + 0.8);
+    osc2.stop(time + 0.8);
+
+    this.activeMusicNodes.push(osc1, osc2, filter, gain);
+  }
+
+  private synthesizeBowedString(
+    time: number,
+    freq: number,
+    duration: number,
+    amplitude: number
+  ) {
+    if (!this.ctx || !this.musicGain) return;
+
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.max(220, freq * 2.4), time);
+    filter.Q.setValueAtTime(1.5, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.22);
+    gain.gain.setValueAtTime(amplitude * 0.85, time + duration * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc.start(time);
+    osc.stop(time + duration + 0.05);
+
+    this.activeMusicNodes.push(osc, filter, gain);
+  }
+
+  private synthesizePizzicato(time: number, freq: number, amplitude: number) {
+    if (!this.ctx || !this.musicGain) return;
+
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.95), time + 0.3);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(freq * 2.5, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.38);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc.start(time);
+    osc.stop(time + 0.4);
+
+    this.activeMusicNodes.push(osc, filter, gain);
+  }
+
+  private synthesizeBaroqueFlute(
+    time: number,
+    freq: number,
+    duration: number,
+    amplitude: number
+  ) {
+    if (!this.ctx || !this.musicGain) return;
+
+    const osc = this.ctx.createOscillator();
+    const vibrato = this.ctx.createOscillator();
+    const vibratoGain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+
+    vibrato.frequency.setValueAtTime(4.8, time);
+    vibratoGain.gain.setValueAtTime(2.2, time);
+    vibrato.connect(vibratoGain);
+    vibratoGain.connect(osc.frequency);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(freq * 2.8, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc.start(time);
+    vibrato.start(time);
+    osc.stop(time + duration + 0.05);
+    vibrato.stop(time + duration + 0.05);
+
+    this.activeMusicNodes.push(osc, vibrato, vibratoGain, filter, gain);
+  }
+
+  private synthesizeLutePluck(time: number, freq: number, amplitude: number) {
+    if (!this.ctx || !this.musicGain) return;
+
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, time);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq * 2.2, time);
+    filter.Q.setValueAtTime(1.8, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.45);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc.start(time);
+    osc.stop(time + 0.5);
+
+    this.activeMusicNodes.push(osc, filter, gain);
+  }
+
+  // =========================================================================
+  // ATMOSFERAS SONORAS PROCEDURAIS
+  // =========================================================================
+
+  public play(atmosphere: AtmosphereType) {
+    this.initContext();
+    this.stopAmbience();
+
+    this.currentAtmosphere = atmosphere;
+    this.notifyState();
+
+    if (atmosphere === 'silencio' || !this.ctx || !this.ambienceGain) return;
+
+    switch (atmosphere) {
+      case 'mar_caravela':
+        this.buildOceanWaves();
+        break;
+      case 'chuva_lisboa':
+        this.buildRainLisbon();
+        break;
+      case 'salao_corte':
+        this.buildCourtDrone();
+        break;
+      case 'porto_noite':
+        this.buildNightPort();
+        break;
+    }
+  }
+
+  public stopAmbience() {
+    for (const t of this.ambienceTimers) {
+      clearInterval(t);
+      clearTimeout(t);
+    }
+    this.ambienceTimers = [];
+
+    for (const node of this.activeAmbienceNodes) {
+      try {
+        if (node.stop) node.stop();
+        node.disconnect();
+      } catch (e) {}
+    }
+    this.activeAmbienceNodes = [];
+    this.currentAtmosphere = 'silencio';
+    this.notifyState();
+  }
+
+  public stop() {
+    this.stopAmbience();
+  }
+
+  private buildOceanWaves() {
+    if (!this.ctx || !this.ambienceGain) return;
+
+    const sampleRate = this.ctx.sampleRate;
+    const now = this.ctx.currentTime;
+    const bufferSize = 3 * sampleRate;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    let lastOut = 0.0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      output[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = output[i];
+      output[i] *= 3.5;
+    }
+
+    const whiteNoise = this.ctx.createBufferSource();
+    whiteNoise.buffer = noiseBuffer;
+    whiteNoise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(300, now);
+    filter.Q.setValueAtTime(2.8, now);
+
+    const waveGain = this.ctx.createGain();
+    waveGain.gain.setValueAtTime(0.25, now);
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.setValueAtTime(0.12, now);
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.setValueAtTime(220, now);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+
+    whiteNoise.connect(filter);
+    filter.connect(waveGain);
+    waveGain.connect(this.ambienceGain);
+
+    whiteNoise.start(now);
+    lfo.start(now);
+
+    this.activeAmbienceNodes.push(whiteNoise, lfo, filter, waveGain, lfoGain);
+
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(44, now);
+    subGain.gain.setValueAtTime(0.1, now);
+    subOsc.connect(subGain);
+    subGain.connect(this.ambienceGain);
+    subOsc.start(now);
+    this.activeAmbienceNodes.push(subOsc, subGain);
+
+    const scheduleTimberCreak = () => {
+      const delay = 4500 + Math.random() * 4500;
+      const timer = setTimeout(() => {
+        this.triggerTimberCreak();
+        scheduleTimberCreak();
+      }, delay);
+      this.ambienceTimers.push(timer);
+    };
+    scheduleTimberCreak();
+  }
+
+  private triggerTimberCreak() {
+    if (!this.ctx || !this.ambienceGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    const baseFreq = 480 + (Math.random() * 120 - 60);
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.linearRampToValueAtTime(baseFreq * 1.07, now + 0.3);
+    osc.frequency.linearRampToValueAtTime(baseFreq * 0.95, now + 0.65);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(baseFreq, now);
+    filter.Q.setValueAtTime(14, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.05, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ambienceGain);
+
+    osc.start(now);
+    osc.stop(now + 0.75);
+  }
+
+  private buildRainLisbon() {
+    if (!this.ctx || !this.ambienceGain) return;
+
+    const sampleRate = this.ctx.sampleRate;
+    const now = this.ctx.currentTime;
+    const bufferSize = 2 * sampleRate;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.969 * b2 + white * 0.153852;
+      b3 = 0.8665 * b3 + white * 0.3104856;
+      b4 = 0.55 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.016898;
+      output[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
+      output[i] *= 0.11;
+      b6 = white * 0.115926;
+    }
+
+    const rainSource = this.ctx.createBufferSource();
+    rainSource.buffer = noiseBuffer;
+    rainSource.loop = true;
+
+    const bandpass = this.ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(1150, now);
+    bandpass.Q.setValueAtTime(0.75, now);
+
+    const rainGain = this.ctx.createGain();
+    rainGain.gain.setValueAtTime(0.3, now);
+
+    rainSource.connect(bandpass);
+    bandpass.connect(rainGain);
+    rainGain.connect(this.ambienceGain);
+
+    rainSource.start(now);
+    this.activeAmbienceNodes.push(rainSource, bandpass, rainGain);
+
+    const scheduleDrop = () => {
+      const delay = 350 + Math.random() * 750;
+      const timer = setTimeout(() => {
+        this.triggerRaindrop();
+        scheduleDrop();
+      }, delay);
+      this.ambienceTimers.push(timer);
+    };
+    scheduleDrop();
+  }
+
+  private triggerRaindrop() {
+    if (!this.ctx || !this.ambienceGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    const startFreq = 1800 + Math.random() * 700;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(startFreq * 0.45, now + 0.035);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.035, now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+    osc.connect(gain);
+    gain.connect(this.ambienceGain);
+
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  private buildCourtDrone() {
+    if (!this.ctx || !this.ambienceGain) return;
+
+    const now = this.ctx.currentTime;
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(65.41, now); // C2
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(98.0, now); // G2
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(220, now);
+
+    const droneGain = this.ctx.createGain();
+    droneGain.gain.setValueAtTime(0.18, now);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(droneGain);
+    droneGain.connect(this.ambienceGain);
+
+    osc1.start(now);
+    osc2.start(now);
+
+    this.activeAmbienceNodes.push(osc1, osc2, filter, droneGain);
+  }
+
+  private buildNightPort() {
+    if (!this.ctx || !this.ambienceGain) return;
+
+    const sampleRate = this.ctx.sampleRate;
+    const now = this.ctx.currentTime;
+    const bufferSize = 2 * sampleRate;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      output[i] = (last + 0.015 * white) / 1.015;
+      last = output[i];
+    }
+
+    const windSource = this.ctx.createBufferSource();
+    windSource.buffer = noiseBuffer;
+    windSource.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(180, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.25, now);
+
+    windSource.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ambienceGain);
+
+    windSource.start(now);
+    this.activeAmbienceNodes.push(windSource, filter, gain);
+  }
+
+  // =========================================================================
+  // EFEITOS SONOROS TÁTEIS (SFX PROCEDURAIS HISTÓRICOS 1808)
+  // =========================================================================
+
+  public playWoodDieClick(time: number, freq: number, intensity: number = 1, pan: number = 0) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+
+    osc.type = Math.random() > 0.5 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.35), time + 0.045);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq * 1.2, time);
+    filter.Q.setValueAtTime(3.5, time);
+
+    const targetGain = Math.min(0.85, 0.4 * intensity);
+    gain.gain.setValueAtTime(targetGain, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+
+    osc.connect(filter);
+    filter.connect(gain);
+
+    this.connectWithPan(gain, this.sfxGain, pan);
+
+    osc.start(time);
+    osc.stop(time + 0.05);
+  }
+
+  public playDiceRollSound() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+
+    // Fase 1: Chacoalhar no copo (0ms - 200ms)
+    for (let i = 0; i < 4; i++) {
+      const t = now + i * 0.048 + Math.random() * 0.015;
+      const freq = 550 + Math.random() * 280;
+      this.playWoodDieClick(t, freq, 0.5, (Math.random() - 0.5) * 0.4);
+    }
+
+    // Fase 2: Lançamento e rolamento na madeira (220ms - 540ms)
+    const numBounces = 9;
+    let t = now + 0.22;
+    let delta = 0.035;
+
+    for (let i = 0; i < numBounces; i++) {
+      const freq = 360 + Math.random() * 320;
+      const intensity = Math.max(0.2, 0.9 - (i / numBounces) * 0.65);
+      const pan = (Math.random() * 2 - 1) * 0.5;
+      this.playWoodDieClick(t, freq, intensity, pan);
+      t += delta;
+      delta += 0.007;
+    }
+  }
+
+  public playDiceRoll(options?: { count?: number; intensity?: number }) {
+    this.playDiceRollSound();
+  }
+
+  public playDiceImpact(frequency: number = 155, intensity: number = 0.8, pan: number = 0) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    this.playWoodDieClick(now, frequency, intensity * 1.15, pan);
+    this.playWoodDieClick(now + 0.012, frequency * 2.2, intensity * 0.5, pan);
+  }
+
+  public playDiceRevealSound(tier: DiceRollTier | string) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+
+    switch (tier) {
+      case 'critico_historico': {
+        const freqs = [523.25, 659.25, 783.99, 1046.5];
+        freqs.forEach((f, idx) => {
+          if (!this.ctx || !this.sfxGain) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + idx * 0.05);
+
+          gain.gain.setValueAtTime(0.001, now + idx * 0.05);
+          gain.gain.linearRampToValueAtTime(0.24 / freqs.length, now + idx * 0.05 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now + idx * 0.05);
+          osc.stop(now + 1.85);
+        });
+
+        const bassOsc = this.ctx.createOscillator();
+        const bassGain = this.ctx.createGain();
+        bassOsc.type = 'triangle';
+        bassOsc.frequency.setValueAtTime(130.81, now);
+        bassGain.gain.setValueAtTime(0.28, now);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        bassOsc.connect(bassGain);
+        bassGain.connect(this.sfxGain);
+        bassOsc.start(now);
+        bassOsc.stop(now + 1.25);
+        break;
+      }
+
+      case 'sucesso_pleno': {
+        [523.25, 783.99].forEach((f, idx) => {
+          if (!this.ctx || !this.sfxGain) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + idx * 0.04);
+          gain.gain.setValueAtTime(0.18, now + idx * 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now + idx * 0.04);
+          osc.stop(now + 1.15);
+        });
+        break;
+      }
+
+      case 'sucesso_custo': {
+        [293.66, 440.0].forEach((f) => {
+          if (!this.ctx || !this.sfxGain) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now);
+          osc.stop(now + 0.9);
+        });
+        break;
+      }
+
+      case 'falha_gancho': {
+        [311.13, 392.0].forEach((f) => {
+          if (!this.ctx || !this.sfxGain) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now);
+          osc.stop(now + 0.8);
+        });
+        break;
+      }
+
+      case 'falha_grave': {
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc1.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(77.78, now);
+        osc1.frequency.exponentialRampToValueAtTime(45.0, now + 0.9);
+
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(110.0, now);
+        osc2.frequency.exponentialRampToValueAtTime(60.0, now + 0.9);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(180, now);
+
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.sfxGain);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 1.0);
+        osc2.stop(now + 1.0);
+        break;
+      }
+    }
+  }
+
+  public playWaxSeal() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(280, now);
+
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  public playWaxSealStamp() {
+    this.playWaxSeal();
+  }
+
+  public playParchment() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const bufferSize = Math.floor(0.25 * this.ctx.sampleRate);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+    }
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, this.ctx.currentTime);
+    filter.Q.setValueAtTime(1.8, this.ctx.currentTime);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.22, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    source.start();
+  }
+
+  public playParchmentOpen() {
+    this.playParchment();
+  }
+
+  public playParchmentRustle() {
+    this.playParchment();
+  }
+
+  public playSuspenseTone() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gainNode = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.linearRampToValueAtTime(116.54, now + 0.4);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(350, now);
+
+    gainNode.gain.setValueAtTime(0.001, now);
+    gainNode.gain.linearRampToValueAtTime(0.22, now + 0.15);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+    osc.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 0.7);
+  }
+
+  public playQuillScratch() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const sampleRate = this.ctx.sampleRate;
+    const bufferSize = Math.floor(sampleRate * 0.04);
+    const noiseBuf = this.ctx.createBuffer(1, bufferSize, sampleRate);
+    const data = noiseBuf.getChannelData(0);
+
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(3400, now);
+    filter.Q.setValueAtTime(4.0, now);
+
+    const gainNode = this.ctx.createGain();
+    gainNode.gain.setValueAtTime(0.25, now);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+    noise.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(this.sfxGain);
+
+    noise.start(now);
+  }
+
+  // =========================================================================
+  // AUXILIARES
+  // =========================================================================
+
+  private connectWithPan(source: AudioNode, destination: AudioNode, pan: number) {
+    if (!this.ctx) return;
+    try {
+      if ((this.ctx as any).createStereoPanner) {
+        const panner = (this.ctx as any).createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        source.connect(panner);
+        panner.connect(destination);
+        return;
+      }
+    } catch (e) {
+      // Fallback para conexão mono direta
+    }
+    source.connect(destination);
+  }
+}
+
+// Singleton para toda a aplicação
+let atmosphereEngineInstance: WebAudioAtmosphereEngine | null = null;
+
+export function getAtmosphereEngine(): WebAudioAtmosphereEngine {
+  if (!atmosphereEngineInstance) {
+    atmosphereEngineInstance = new WebAudioAtmosphereEngine();
+  }
+  return atmosphereEngineInstance;
+}
