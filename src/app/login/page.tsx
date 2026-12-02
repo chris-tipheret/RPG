@@ -10,7 +10,6 @@ import {
   Lock,
   Sparkles,
   ArrowLeft,
-  CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
 
@@ -21,12 +20,10 @@ function LoginContent() {
   const safeNext = nextPath.startsWith('/') ? nextPath : '/';
   const urlError = searchParams.get('error_description') || searchParams.get('error');
 
-  const [authMode, setAuthMode] = useState<'magic' | 'password'>('magic');
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [sent, setSent] = useState(false);
   const [infoMsg, setInfoMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState(urlError || '');
 
@@ -42,7 +39,6 @@ function LoginContent() {
     if (!supabaseEnabled) return;
     const supabase = getBrowserSupabaseClient();
 
-    // Captura sessão existente ou vinda de hash (#access_token)
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
         router.replace(safeNext);
@@ -60,38 +56,6 @@ function LoginContent() {
     };
   }, [supabaseEnabled, router, safeNext]);
 
-  const handleSendMagicLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !supabaseEnabled) return;
-
-    setIsSending(true);
-    setErrorMsg('');
-    setInfoMsg('');
-    try {
-      const supabase = getBrowserSupabaseClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-        safeNext
-      )}`;
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: {
-          emailRedirectTo: redirectTo,
-        },
-      });
-      if (error) {
-        setErrorMsg(error.message);
-      } else {
-        setSent(true);
-      }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Erro ao enviar link de acesso.'
-      );
-    } finally {
-      setIsSending(false);
-    }
-  };
-
   const handlePasswordAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password || !supabaseEnabled) return;
@@ -102,13 +66,9 @@ function LoginContent() {
     try {
       const supabase = getBrowserSupabaseClient();
       if (isSignUp) {
-        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-          safeNext
-        )}`;
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: redirectTo },
         });
         if (error) {
           setErrorMsg(error.message);
@@ -116,7 +76,7 @@ function LoginContent() {
           router.replace(safeNext);
         } else {
           setInfoMsg(
-            'Conta criada! Confira seu e-mail para confirmar o cadastro ou peça ao Mestre para desativar "Confirm email" no painel do Supabase.'
+            'Conta criada! Confira seu e-mail para confirmar ou peça ao Mestre para desativar "Confirm email" no painel do Supabase.'
           );
         }
       } else {
@@ -150,7 +110,9 @@ function LoginContent() {
             Entrar no Dossiê
           </h1>
           <p className="text-xs text-parchment-300/80 leading-relaxed">
-            Acesse sua mesa de RPG histórico assíncrono com Magic Link ou e-mail e senha.
+            {isSignUp
+              ? 'Crie sua conta com e-mail e senha para entrar na mesa.'
+              : 'Acesse sua mesa de RPG histórico assíncrono com e-mail e senha.'}
           </p>
         </div>
 
@@ -171,176 +133,81 @@ function LoginContent() {
             </Link>
           </div>
         ) : (
-          <>
-            {/* Alternador Magic Link vs E-mail e Senha */}
-            <div className="grid grid-cols-2 gap-1.5 bg-obsidian-950 p-1 rounded-xl border border-obsidian-800 text-xs font-serif">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('magic');
-                  setErrorMsg('');
-                  setInfoMsg('');
-                }}
-                className={`py-2 rounded-lg font-semibold transition-colors ${
-                  authMode === 'magic'
-                    ? 'bg-gold-500 text-obsidian-950'
-                    : 'text-parchment-300/70 hover:text-parchment-100'
-                }`}
-              >
-                Link Mágico
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('password');
-                  setSent(false);
-                  setErrorMsg('');
-                  setInfoMsg('');
-                }}
-                className={`py-2 rounded-lg font-semibold transition-colors ${
-                  authMode === 'password'
-                    ? 'bg-gold-500 text-obsidian-950'
-                    : 'text-parchment-300/70 hover:text-parchment-100'
-                }`}
-              >
-                E-mail e Senha
-              </button>
+          <form onSubmit={handlePasswordAuth} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-serif text-parchment-200">
+                E-mail
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="voce@exemplo.com"
+                  className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                />
+              </div>
             </div>
 
-            {authMode === 'magic' ? (
-              sent ? (
-                <div className="bg-emerald-950/40 border border-emerald-600/50 rounded-2xl p-5 text-center space-y-3">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                  <h2 className="font-serif font-bold text-base text-parchment-100">
-                    Despacho Enviado!
-                  </h2>
-                  <p className="text-xs text-parchment-300 leading-relaxed">
-                    Enviamos um link mágico para <strong className="text-gold-300">{email}</strong>. Abra seu e-mail neste mesmo navegador e toque no link para entrar.
-                  </p>
-                  <p className="text-[11px] text-parchment-300/60">
-                    Dica: se o e-mail demorar ou cair em erro de redirecionamento, use a aba <strong>E-mail e Senha</strong> acima.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setSent(false)}
-                    className="text-xs text-gold-400 hover:text-gold-300 underline font-serif"
-                  >
-                    Tentar outro e-mail
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleSendMagicLink} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-serif text-parchment-200">
-                      Seu e-mail de jogador
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="voce@exemplo.com"
-                        className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
-                      />
-                    </div>
-                  </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-serif text-parchment-200">
+                Senha (mínimo 6 caracteres)
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                />
+              </div>
+            </div>
 
-                  {errorMsg && (
-                    <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
-                      <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
-                      <span>{errorMsg}</span>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isSending || !email.trim()}
-                    className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
-                  >
-                    {isSending ? 'Enviando link mágico...' : 'Enviar Link Mágico'}
-                  </button>
-                </form>
-              )
-            ) : (
-              <form onSubmit={handlePasswordAuth} className="space-y-3.5">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-serif text-parchment-200">
-                    E-mail
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="voce@exemplo.com"
-                      className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-serif text-parchment-200">
-                    Senha (mínimo 6 caracteres)
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••"
-                      className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {errorMsg && (
-                  <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
-                    <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
-
-                {infoMsg && (
-                  <div className="bg-emerald-950/50 border border-emerald-600/60 rounded-xl p-2.5 text-xs text-emerald-200">
-                    {infoMsg}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSending || !email.trim() || password.length < 6}
-                  className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
-                >
-                  {isSending
-                    ? 'Aguarde...'
-                    : isSignUp
-                    ? 'Criar Conta e Entrar'
-                    : 'Entrar com Senha'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSignUp(!isSignUp);
-                    setErrorMsg('');
-                    setInfoMsg('');
-                  }}
-                  className="w-full text-center text-xs text-gold-400 hover:text-gold-300 font-serif underline pt-1"
-                >
-                  {isSignUp
-                    ? 'Já tenho conta — quero entrar'
-                    : 'Primeiro acesso? Criar conta com e-mail e senha'}
-                </button>
-              </form>
+            {errorMsg && (
+              <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
+                <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
             )}
-          </>
+
+            {infoMsg && (
+              <div className="bg-emerald-950/50 border border-emerald-600/60 rounded-xl p-2.5 text-xs text-emerald-200">
+                {infoMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSending || !email.trim() || password.length < 6}
+              className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
+            >
+              {isSending
+                ? 'Aguarde...'
+                : isSignUp
+                ? 'Criar Conta e Entrar'
+                : 'Entrar com Senha'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsSignUp(!isSignUp);
+                setErrorMsg('');
+                setInfoMsg('');
+              }}
+              className="w-full text-center text-xs text-gold-400 hover:text-gold-300 font-serif underline pt-1"
+            >
+              {isSignUp
+                ? 'Já tenho conta — quero entrar'
+                : 'Primeiro acesso? Criar conta com e-mail e senha'}
+            </button>
+          </form>
         )}
 
         <div className="pt-2 border-t border-obsidian-800 text-center">
