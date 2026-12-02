@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { DEMO_CAMPAIGN_ID } from '@/lib/repository/seedData';
 import { getRepository, isSupabaseConfigured } from '@/lib/repository';
@@ -47,6 +47,22 @@ export default function LobbyPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newPeriod, setNewPeriod] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabaseEnabled) return;
+    const supabase = getBrowserSupabaseClient();
+    supabase.auth.getSession().then(({ data }) => {
+      setUserEmail(data.session?.user?.email || null);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email || null);
+    });
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, [supabaseEnabled]);
 
   // Entrar na Campanha Demo de 1808
   const handleEnterDemo = () => {
@@ -85,6 +101,7 @@ export default function LobbyPage() {
     if (!newTitle.trim()) return;
 
     setIsCreating(true);
+    setCreateError('');
     try {
       if (supabaseEnabled) {
         const supabase = getBrowserSupabaseClient();
@@ -133,6 +150,11 @@ export default function LobbyPage() {
       router.push(`/cronica/${camp.id}`);
     } catch (e) {
       console.error(e);
+      setCreateError(
+        e instanceof Error
+          ? e.message
+          : 'Não foi possível criar a crônica. Verifique o Supabase.'
+      );
     } finally {
       setIsCreating(false);
     }
@@ -160,14 +182,32 @@ export default function LobbyPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {supabaseEnabled && (
-            <Link
-              href="/login"
-              className="text-xs font-serif font-semibold text-gold-300 bg-obsidian-900 hover:bg-obsidian-800 border border-gold-500/40 px-3 py-1.5 rounded-full transition-colors"
-            >
-              Entrar (Magic Link)
-            </Link>
-          )}
+          {supabaseEnabled &&
+            (userEmail ? (
+              <div className="flex items-center gap-2 bg-obsidian-900 border border-emerald-600/40 px-3 py-1.5 rounded-full text-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span className="text-parchment-200 max-w-[130px] truncate font-sans">
+                  {userEmail}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await getBrowserSupabaseClient().auth.signOut();
+                    setUserEmail(null);
+                  }}
+                  className="text-crimson-400 hover:text-crimson-300 font-serif font-semibold pl-1 border-l border-obsidian-700"
+                >
+                  Sair
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="text-xs font-serif font-semibold text-gold-300 bg-obsidian-900 hover:bg-obsidian-800 border border-gold-500/40 px-3 py-1.5 rounded-full transition-colors"
+              >
+                Entrar
+              </Link>
+            ))}
           <div className="hidden sm:flex items-center gap-2 text-xs font-serif text-gold-400 bg-obsidian-900 border border-gold-600/30 px-3 py-1.5 rounded-full">
             <ShieldCheck className="w-4 h-4 text-gold-500" />
             <span>Foco Humano + IA na Coxia</span>
@@ -288,7 +328,14 @@ export default function LobbyPage() {
               </p>
             </div>
             <button
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => {
+                if (supabaseEnabled && !userEmail) {
+                  router.push('/login?next=/');
+                  return;
+                }
+                setCreateError('');
+                setShowCreateModal(true);
+              }}
               className="w-full py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-parchment-200 text-xs font-serif font-bold rounded-xl transition-colors"
             >
               Forjar Nova Campanha
@@ -336,6 +383,12 @@ export default function LobbyPage() {
                   className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-xs text-parchment-100 focus:outline-none focus:border-gold-500"
                 />
               </div>
+
+              {createError && (
+                <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-lg px-3 py-2 text-xs text-red-200">
+                  {createError}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2 border-t border-obsidian-750">
                 <button
