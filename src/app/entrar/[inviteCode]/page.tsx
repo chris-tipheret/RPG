@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -14,6 +14,7 @@ import { CharacterWizard } from '@/components/character/CharacterWizard';
 import {
   Compass,
   Mail,
+  Lock,
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
@@ -35,79 +36,134 @@ export default function JoinByInvitePage() {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [userId, setUserId] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
 
-  // Estado do formulário inline de Magic Link
+  // Estado do formulário inline (E-mail e Senha como padrão para evitar rate limit do Supabase)
+  const [authMode, setAuthMode] = useState<'password' | 'magic'>('password');
+  const [isSignUp, setIsSignUp] = useState(true);
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
 
-  useEffect(() => {
+  const runOnboarding = useCallback(async () => {
     if (!inviteCode) {
       setStatus('not_found');
       return;
     }
 
-    const runOnboarding = async () => {
-      try {
-        // Modo Demo (LocalStorage): redireciona direto para a crônica
-        if (!supabaseEnabled) {
-          const camp = await repo.getCampaignByInviteCode(inviteCode);
-          if (camp) {
-            router.replace(`/cronica/${camp.id}`);
-          } else {
-            setStatus('not_found');
-          }
-          return;
-        }
-
-        // Modo Multiplayer Real (Supabase)
-        const supabase = getBrowserSupabaseClient();
-        const { data: userData } = await supabase.auth.getUser();
-        const user = userData.user;
-
-        if (!user) {
-          setStatus('needs_auth');
-          return;
-        }
-
-        setUserId(user.id);
-
+    try {
+      // Modo Demo (LocalStorage): redireciona direto para a crônica
+      if (!supabaseEnabled) {
         const camp = await repo.getCampaignByInviteCode(inviteCode);
-        if (!camp) {
-          setStatus('not_found');
-          return;
-        }
-        setCampaign(camp);
-
-        const supaRepo = repo as SupabaseRepository;
-        const membership = await supaRepo.joinCampaignAsPlayer(
-          camp.id,
-          user.email?.split('@')[0] || 'Viajante'
-        );
-
-        const chars = await repo.getCharacters(camp.id);
-        const myChar = chars.find((c) => c.playerId === user.id);
-
-        if (myChar || membership.role === 'gm') {
+        if (camp) {
           router.replace(`/cronica/${camp.id}`);
-          return;
+        } else {
+          setStatus('not_found');
         }
-
-        // Jogador novo nesta crônica sem ficha: abre o Wizard Modelo A
-        setStatus('needs_character');
-      } catch (err) {
-        console.error('Erro no onboarding por convite:', err);
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível processar o convite.'
-        );
-        setStatus('error');
+        return;
       }
-    };
 
+      // Modo Multiplayer Real (Supabase)
+      const supabase = getBrowserSupabaseClient();
+      const { data: userData } = await supabase.auth.getUser();
+      const user = userData.user;
+
+      if (!user) {
+        setStatus('needs_auth');
+        return;
+      }
+
+      setUserId(user.id);
+
+      const camp = await repo.getCampaignByInviteCode(inviteCode);
+      if (!camp) {
+        setStatus('not_found');
+        return;
+      }
+      setCampaign(camp);
+
+      const supaRepo = repo as SupabaseRepository;
+      const membership = await supaRepo.joinCampaignAsPlayer(
+        camp.id,
+        user.email?.split('@')[0] || 'Viajante'
+      );
+
+      const chars = await repo.getCharacters(camp.id);
+      const myChar = chars.find((c) => c.playerId === user.id);
+
+      if (myChar || membership.role === 'gm') {
+        router.replace(`/cronica/${camp.id}`);
+        return;
+      }
+
+      // Jogador novo nesta crônica sem ficha: abre o Wizard Modelo A
+      setStatus('needs_character');
+    } catch (err) {
+      console.error('Erro no onboarding por convite:', err);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível processar o convite.'
+      );
+      setStatus('error');
+    }
+  }, [inviteCode, supabaseEnabled, repo, router]);
+
+  useEffect(() => {
     runOnboarding();
-  }, [inviteCode, supabaseEnabled]);
+  }, [runOnboarding]);
+
+  const handlePasswordAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+
+    setIsSendingOtp(true);
+    setErrorMsg('');
+    setInfoMsg('');
+    try {
+      const supabase = getBrowserSupabaseClient();
+      if (isSignUp) {
+        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+          `/entrar/${inviteCode}`
+        )}`;
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: redirectTo },
+        });
+        if (error) {
+          setErrorMsg(
+            error.message.toLowerCase().includes('rate limit')
+              ? 'Limite de envio de e-mails do Supabase atingido. Peça ao Mestre para desmarcar "Confirm email" no Supabase ou entre se já tiver conta.'
+              : error.message
+          );
+        } else if (data.session) {
+          setStatus('loading');
+          await runOnboarding();
+        } else {
+          setInfoMsg(
+            'Conta criada! Confira seu e-mail ou peça ao Mestre para desmarcar "Confirm email" no Supabase para entrar na hora.'
+          );
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) {
+          setErrorMsg(error.message);
+        } else {
+          setStatus('loading');
+          await runOnboarding();
+        }
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao autenticar.');
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
 
   const handleSendMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,6 +171,7 @@ export default function JoinByInvitePage() {
 
     setIsSendingOtp(true);
     setErrorMsg('');
+    setInfoMsg('');
     try {
       const supabase = getBrowserSupabaseClient();
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
@@ -125,7 +182,11 @@ export default function JoinByInvitePage() {
         options: { emailRedirectTo: redirectTo },
       });
       if (error) {
-        setErrorMsg(error.message);
+        setErrorMsg(
+          error.message.toLowerCase().includes('rate limit')
+            ? 'Limite de e-mails por hora do Supabase atingido. Use a aba "E-mail e Senha" acima para entrar sem depender de e-mail!'
+            : error.message
+        );
       } else {
         setOtpSent(true);
       }
@@ -205,46 +266,154 @@ export default function JoinByInvitePage() {
           </h1>
         </div>
 
-        {status === 'needs_auth' &&
-          (otpSent ? (
-            <div className="bg-emerald-950/40 border border-emerald-600/50 rounded-2xl p-5 text-center space-y-3">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-              <p className="text-xs text-parchment-200 leading-relaxed">
-                Link mágico enviado para{' '}
-                <strong className="text-gold-300">{email}</strong>! Toque no link do seu e-mail para entrar na crônica e criar sua ficha.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleSendMagicLink} className="space-y-4">
-              <p className="text-xs text-parchment-300/80 text-center leading-relaxed">
-                Informe seu e-mail para receber o link de acesso instantâneo e criar seu personagem nesta crônica.
-              </p>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="seu-email@exemplo.com"
-                  className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
-                />
-              </div>
-              {errorMsg && (
-                <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
-                  <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
+        {status === 'needs_auth' && (
+          <>
+            <div className="grid grid-cols-2 gap-1.5 bg-obsidian-950 p-1 rounded-xl border border-obsidian-800 text-xs font-serif">
               <button
-                type="submit"
-                disabled={isSendingOtp || !email.trim()}
-                className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
+                type="button"
+                onClick={() => {
+                  setAuthMode('password');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className={`py-2 rounded-lg font-semibold transition-colors ${
+                  authMode === 'password'
+                    ? 'bg-gold-500 text-obsidian-950'
+                    : 'text-parchment-300/70 hover:text-parchment-100'
+                }`}
               >
-                {isSendingOtp ? 'Enviando...' : 'Receber Link Mágico'}
+                E-mail e Senha
               </button>
-            </form>
-          ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('magic');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className={`py-2 rounded-lg font-semibold transition-colors ${
+                  authMode === 'magic'
+                    ? 'bg-gold-500 text-obsidian-950'
+                    : 'text-parchment-300/70 hover:text-parchment-100'
+                }`}
+              >
+                Link Mágico
+              </button>
+            </div>
+
+            {authMode === 'password' ? (
+              <form onSubmit={handlePasswordAuth} className="space-y-3.5">
+                <p className="text-xs text-parchment-300/80 text-center leading-relaxed">
+                  {isSignUp
+                    ? 'Crie seu acesso em segundos para entrar na crônica e montar sua ficha.'
+                    : 'Entre com seu e-mail e senha para acessar a crônica.'}
+                </p>
+
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seu-email@exemplo.com"
+                    className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                  />
+                </div>
+
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Senha (mínimo 6 caracteres)"
+                    className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                  />
+                </div>
+
+                {errorMsg && (
+                  <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
+                    <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {infoMsg && (
+                  <div className="bg-emerald-950/50 border border-emerald-600/60 rounded-xl p-2.5 text-xs text-emerald-200">
+                    {infoMsg}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSendingOtp || !email.trim() || password.length < 6}
+                  className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
+                >
+                  {isSendingOtp
+                    ? 'Aguarde...'
+                    : isSignUp
+                    ? 'Criar Conta e Entrar'
+                    : 'Entrar na Crônica'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSignUp(!isSignUp);
+                    setErrorMsg('');
+                    setInfoMsg('');
+                  }}
+                  className="w-full text-center text-xs text-gold-400 hover:text-gold-300 font-serif underline pt-1"
+                >
+                  {isSignUp
+                    ? 'Já tenho conta — quero entrar'
+                    : 'Primeiro acesso? Criar conta agora'}
+                </button>
+              </form>
+            ) : otpSent ? (
+              <div className="bg-emerald-950/40 border border-emerald-600/50 rounded-2xl p-5 text-center space-y-3">
+                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                <p className="text-xs text-parchment-200 leading-relaxed">
+                  Link mágico enviado para{' '}
+                  <strong className="text-gold-300">{email}</strong>! Toque no link do seu e-mail para entrar na crônica e criar sua ficha.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleSendMagicLink} className="space-y-4">
+                <p className="text-xs text-parchment-300/80 text-center leading-relaxed">
+                  Informe seu e-mail para receber o link de acesso instantâneo e criar seu personagem nesta crônica.
+                </p>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="seu-email@exemplo.com"
+                    className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                  />
+                </div>
+                {errorMsg && (
+                  <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">
+                    <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={isSendingOtp || !email.trim()}
+                  className="w-full py-3 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-sm rounded-xl shadow-gold-glow transition-all disabled:opacity-50"
+                >
+                  {isSendingOtp ? 'Enviando...' : 'Receber Link Mágico'}
+                </button>
+              </form>
+            )}
+          </>
+        )}
 
         {(status === 'not_found' || status === 'error') && (
           <div className="bg-crimson-950/50 border border-crimson-700/60 rounded-2xl p-4 text-center space-y-2">
