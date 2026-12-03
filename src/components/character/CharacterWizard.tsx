@@ -96,6 +96,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   ]);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   if (!isOpen) return null;
 
@@ -127,6 +128,43 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   const traditionValid = !iniciadoEntry || Boolean(iniciadoEntry.specialization?.trim());
   const flawsDetailValid = selectedFlaws.every((f) => Boolean(f.detail.trim()));
   const step4Valid = budgetValid && traditionValid && flawsDetailValid;
+
+  const missingFlawNames = selectedFlaws
+    .filter((f) => !f.detail.trim())
+    .map((f) => getFlawMeta(f.id).name)
+    .join(', ');
+
+  const stepValidationMessage: string | null = (() => {
+    if (step === 1) {
+      if (!name.trim()) return 'Preencha o Nome do Personagem para avançar.';
+      if (!historicalConcept.trim()) return 'Preencha o Ofício / Conceito Histórico para avançar.';
+      if (!eventBond.trim()) return 'Descreva o Vínculo com o Evento Real para avançar.';
+    }
+    if (step === 2 && !step2Valid) {
+      return 'Distribua todos os valores (+2, +1, 0, -1) entre as 4 habilidades.';
+    }
+    if (step === 3) {
+      if (!signatureSkill) return 'Escolha 1 Perícia de Assinatura (+2).';
+      if (trainedSkills.length !== 3) {
+        return `Escolha exatamente 3 Perícias Treinadas (+1) — faltam ${3 - trainedSkills.length}.`;
+      }
+      if (needsCraftSpecialty && !craftSpecialty.trim()) {
+        return 'Informe a Especialidade de Ofícios & Técnica no campo destacado.';
+      }
+    }
+    if (step === 4) {
+      if (!budgetValid) {
+        return `Ajuste o orçamento: escolha 2 Qualidades + 1 Defeito ou 3 Qualidades + 2 Defeitos (atual: ${qualityCount} Qual. / ${flawCount} Def.).`;
+      }
+      if (!traditionValid) {
+        return 'Preencha a especialidade da qualidade "Iniciado na Tradição" no campo destacado.';
+      }
+      if (!flawsDetailValid) {
+        return `Descreva o detalhe obrigatório do(s) Defeito(s): ${missingFlawNames}.`;
+      }
+    }
+    return null;
+  })();
 
   const handleAssignAbility = (abilityId: AbilityId, value: -1 | 0 | 1 | 2) => {
     setAbilities((prev) => {
@@ -185,6 +223,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
     if (!step1Valid || !step2Valid || !step3Valid || !step4Valid) return;
 
     setIsSaving(true);
+    setSaveError('');
     try {
       const initials = name
         .trim()
@@ -222,6 +261,12 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
       });
 
       onClose();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível salvar a ficha no banco. Tente novamente.'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -277,7 +322,9 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ex: Francisco das Chagas"
-                    className="w-full bg-obsidian-850 border border-obsidian-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-parchment-100 focus:border-gold-500 focus:outline-none"
+                    className={`w-full bg-obsidian-850 border rounded-xl px-3 py-2 text-xs sm:text-sm text-parchment-100 focus:border-gold-500 focus:outline-none ${
+                      !name.trim() ? 'border-amber-500/70' : 'border-obsidian-700'
+                    }`}
                   />
                 </div>
                 <div>
@@ -358,7 +405,9 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                   value={historicalConcept}
                   onChange={(e) => setHistoricalConcept(e.target.value)}
                   placeholder="Ex: Carpinteiro da Ribeira, Copista Real, Boticário..."
-                  className="w-full bg-obsidian-850 border border-obsidian-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-parchment-100 focus:border-gold-500 focus:outline-none"
+                  className={`w-full bg-obsidian-850 border rounded-xl px-3 py-2 text-xs sm:text-sm text-parchment-100 focus:border-gold-500 focus:outline-none ${
+                    !historicalConcept.trim() ? 'border-amber-500/70' : 'border-obsidian-700'
+                  }`}
                 />
               </div>
               <div>
@@ -370,7 +419,9 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                   value={eventBond}
                   onChange={(e) => setEventBond(e.target.value)}
                   placeholder="Por que você está nesta embarcação ou corte durante este episódio?"
-                  className="w-full bg-obsidian-850 border border-obsidian-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-parchment-100 focus:border-gold-500 focus:outline-none resize-none"
+                  className={`w-full bg-obsidian-850 border rounded-xl px-3 py-2 text-xs sm:text-sm text-parchment-100 focus:border-gold-500 focus:outline-none resize-none ${
+                    !eventBond.trim() ? 'border-amber-500/70' : 'border-obsidian-700'
+                  }`}
                 />
               </div>
               <div>
@@ -533,7 +584,11 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                     value={craftSpecialty}
                     onChange={(e) => setCraftSpecialty(e.target.value)}
                     placeholder="Ex: Tipografia e Gravura, Boticaria, Cartografia..."
-                    className="w-full bg-obsidian-900 border border-obsidian-700 rounded-lg px-3 py-1.5 text-xs text-parchment-100 focus:border-gold-500 focus:outline-none"
+                    className={`w-full bg-obsidian-900 border rounded-lg px-3 py-1.5 text-xs text-parchment-100 focus:border-gold-500 focus:outline-none ${
+                      !craftSpecialty.trim()
+                        ? 'border-amber-500 ring-1 ring-amber-500/50'
+                        : 'border-obsidian-700'
+                    }`}
                   />
                 </div>
               )}
@@ -600,20 +655,31 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                           {q.shortDesc}
                         </p>
                         {isSelected && q.requiresSpecialization && (
-                          <input
-                            type="text"
-                            value={entry?.specialization || ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSelectedQualities((prev) =>
-                                prev.map((item) =>
-                                  item.id === q.id ? { ...item, specialization: val } : item
-                                )
-                              );
-                            }}
-                            placeholder={q.specializationPlaceholder}
-                            className="w-full bg-obsidian-900 border border-gold-600/50 rounded px-2 py-1 text-[11px] text-parchment-100 focus:outline-none"
-                          />
+                          <div className="space-y-1">
+                            {!entry?.specialization?.trim() && (
+                              <span className="text-[10px] text-amber-300 font-semibold block">
+                                Campo obrigatório *
+                              </span>
+                            )}
+                            <input
+                              type="text"
+                              value={entry?.specialization || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSelectedQualities((prev) =>
+                                  prev.map((item) =>
+                                    item.id === q.id ? { ...item, specialization: val } : item
+                                  )
+                                );
+                              }}
+                              placeholder={q.specializationPlaceholder}
+                              className={`w-full bg-obsidian-900 border rounded px-2 py-1 text-[11px] text-parchment-100 focus:outline-none ${
+                                !entry?.specialization?.trim()
+                                  ? 'border-amber-500 ring-1 ring-amber-500/60'
+                                  : 'border-gold-600/50'
+                              }`}
+                            />
+                          </div>
                         )}
                       </div>
                     );
@@ -655,20 +721,31 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                           {f.shortDesc}
                         </p>
                         {isSelected && (
-                          <input
-                            type="text"
-                            value={entry?.detail || ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSelectedFlaws((prev) =>
-                                prev.map((item) =>
-                                  item.id === f.id ? { ...item, detail: val } : item
-                                )
-                              );
-                            }}
-                            placeholder={f.detailPlaceholder}
-                            className="w-full bg-obsidian-900 border border-crimson-700/60 rounded px-2 py-1 text-[11px] text-parchment-100 focus:outline-none"
-                          />
+                          <div className="space-y-1">
+                            {!entry?.detail?.trim() && (
+                              <span className="text-[10px] text-amber-300 font-semibold block">
+                                Descreva este defeito (obrigatório) *
+                              </span>
+                            )}
+                            <input
+                              type="text"
+                              value={entry?.detail || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSelectedFlaws((prev) =>
+                                  prev.map((item) =>
+                                    item.id === f.id ? { ...item, detail: val } : item
+                                  )
+                                );
+                              }}
+                              placeholder={f.detailPlaceholder}
+                              className={`w-full bg-obsidian-900 border rounded px-2 py-1 text-[11px] text-parchment-100 focus:outline-none ${
+                                !entry?.detail?.trim()
+                                  ? 'border-amber-500 ring-1 ring-amber-500/60'
+                                  : 'border-crimson-700/60'
+                              }`}
+                            />
+                          </div>
                         )}
                       </div>
                     );
@@ -747,8 +824,21 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
           )}
         </div>
 
-        {/* Rodapé Navegação */}
-        <div className="bg-obsidian-950 p-4 border-t border-obsidian-700 flex items-center justify-between gap-3">
+        {/* Rodapé Navegação + Aviso Explícito de Validação */}
+        <div className="bg-obsidian-950 p-4 border-t border-obsidian-700 space-y-2.5">
+          {stepValidationMessage && (
+            <div className="bg-amber-950/60 border border-amber-500/60 rounded-xl px-3 py-2 flex items-start gap-2 text-xs text-amber-200">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>{stepValidationMessage}</span>
+            </div>
+          )}
+          {saveError && (
+            <div className="bg-crimson-950/70 border border-crimson-600/70 rounded-xl px-3 py-2 flex items-start gap-2 text-xs text-red-200">
+              <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
+              <span>{saveError}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-3">
           {step > 1 ? (
             <button
               type="button"
@@ -788,6 +878,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
               <span>{isSaving ? 'Criando...' : 'Finalizar Ficha'}</span>
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

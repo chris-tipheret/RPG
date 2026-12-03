@@ -1014,21 +1014,38 @@ export default function ChronicleRoomPage() {
         </div>
       )}
 
-      {/* Wizard de Criação de Personagem (4 Passos) */}
+      {/* Wizard de Criação de Personagem (5 Passos) */}
       <CharacterWizard
         isOpen={showCharacterWizard}
         onClose={() => setShowCharacterWizard(false)}
         campaignId={campaignId}
         onCharacterCreated={async (newChar) => {
-          const created = await repo.createCharacter(newChar);
+          let payload = newChar;
+          if (isSupabaseConfigured()) {
+            const supabase = getBrowserSupabaseClient();
+            const { data } = await supabase.auth.getUser();
+            if (!data.user) {
+              throw new Error('Sessão expirada. Faça login novamente antes de salvar a ficha.');
+            }
+            payload = { ...newChar, playerId: data.user.id };
+          }
+          const created = await repo.createCharacter(payload);
           setCharacters((prev) => [...prev, created]);
-          handleSessionChange({
-            role: 'player',
-            playerId: created.playerId,
-            playerName: created.name,
-            characterId: created.id,
-            characterName: created.name,
-          });
+          if (isSupabaseConfigured()) {
+            setActiveSession((prev) => ({
+              ...prev,
+              characterId: created.id,
+              characterName: created.name,
+            }));
+          } else {
+            handleSessionChange({
+              role: 'player',
+              playerId: created.playerId,
+              playerName: created.name,
+              characterId: created.id,
+              characterName: created.name,
+            });
+          }
         }}
       />
 
