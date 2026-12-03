@@ -1,9 +1,11 @@
 import { getBrowserSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB antes da compressão
 const MAX_DEMO_DIMENSION = 800;
 
-async function compressImageToDataUrl(file: File): Promise<string> {
+async function compressImageToBlobAndDataUrl(
+  file: File
+): Promise<{ dataUrl: string; blob: Blob }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
@@ -26,11 +28,17 @@ async function compressImageToDataUrl(file: File): Promise<string> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(reader.result as string);
+          const fallbackUrl = reader.result as string;
+          resolve({ dataUrl: fallbackUrl, blob: file });
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        canvas.toBlob(
+          (blob) => resolve({ dataUrl, blob: blob || file }),
+          'image/jpeg',
+          0.8
+        );
       };
       img.src = reader.result as string;
     };
@@ -39,8 +47,8 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 }
 
 /**
- * Faz upload de imagem para o bucket `media` (no Supabase) ou comprime em canvas
- * para dataUrl leve (no Modo Demo).
+ * Comprime a imagem no client (máx. 800px) e faz upload para o bucket `media` no Supabase.
+ * Se o bucket não estiver configurado ou o app estiver em Modo Demo, retorna o dataUrl leve como fallback seguro.
  */
 export async function uploadOrCompressImage(
   file: File,
@@ -51,31 +59,38 @@ export async function uploadOrCompressImage(
     throw new Error('Selecione um arquivo de imagem válido (JPG, PNG, WebP).');
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    throw new Error('Imagem muito grande (máximo 5 MB).');
+    throw new Error('Imagem muito grande (máximo 8 MB).');
   }
+
+  const { dataUrl, blob } = await compressImageToBlobAndDataUrl(file);
 
   if (!isSupabaseConfigured()) {
-    return compressImageToDataUrl(file);
+    return dataUrl;
   }
 
-  const supabase = getBrowserSupabaseClient();
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-  const uniqueId =
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const path = `${folder}/${campaignId}/${uniqueId}.${ext}`;
+  try {
+    const supabase = getBrowserSupabaseClient();
+    const uniqueId =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${folder}/${campaignId}/${uniqueId}.jpg`;
 
-  const { error } = await supabase.storage.from('media').upload(path, file, {
-    contentType: file.type,
-    cacheControl: '3600',
-    upsert: false,
-  });
+    const { error } = await supabase.storage.from('media').upload(path, blob, {
+      contentType: 'image/jpeg',
+      cacheControl: '3600',
+      upsert: false,
+    });
 
-  if (error) {
-    throw new Error(`Falha ao enviar imagem: ${error.message}`);
+    if (error) {
+      console.warn('Bucket media indisponível, usando retrato comprimido local:', error.message);
+      return dataUrl;
+    }
+
+    const { data } = supabase.storage.from('media').getPublicUrl(path);
+    return data.publicUrl;
+  } catch (err) {
+    console.warn('Fallback seguro de imagem ativado:', err);
+    return dataUrl;
   }
-
-  const { data } = supabase.storage.from('media').getPublicUrl(path);
-  return data.publicUrl;
 }

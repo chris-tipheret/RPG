@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { uploadOrCompressImage } from '@/lib/media/imageUpload';
+import React, { useState } from 'react';
+import { PortraitSelector } from './PortraitSelector';
 import {
   AbilityId,
   Character,
@@ -66,9 +66,6 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   const [name, setName] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [avatarError, setAvatarError] = useState('');
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [historicalConcept, setHistoricalConcept] = useState('');
   const [eventBond, setEventBond] = useState('');
   const [secretMotivation, setSecretMotivation] = useState('');
@@ -341,59 +338,14 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                 </div>
               </div>
               <div className="bg-obsidian-850 border border-obsidian-700 rounded-xl p-3 space-y-2">
-                <label className="text-xs text-parchment-200 block">
-                  Retrato / Avatar do Personagem (Opcional)
+                <label className="text-xs text-parchment-200 block font-serif font-semibold">
+                  Retrato Histórico do Personagem (Upload ou Galeria)
                 </label>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {avatarUrl && (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={avatarUrl}
-                      alt="Avatar"
-                      className="w-11 h-11 rounded-full object-cover border border-gold-500/60 shrink-0"
-                    />
-                  )}
-                  <input
-                    ref={avatarInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setAvatarError('');
-                      setIsUploadingAvatar(true);
-                      try {
-                        const url = await uploadOrCompressImage(file, 'avatars', campaignId);
-                        setAvatarUrl(url);
-                      } catch (err) {
-                        setAvatarError(
-                          err instanceof Error ? err.message : 'Erro ao carregar retrato.'
-                        );
-                      } finally {
-                        setIsUploadingAvatar(false);
-                      }
-                    }}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    disabled={isUploadingAvatar}
-                    onClick={() => avatarInputRef.current?.click()}
-                    className="px-3 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-600/40 text-gold-300 text-xs font-serif font-semibold rounded-lg transition-colors disabled:opacity-50"
-                  >
-                    {isUploadingAvatar ? 'Processando...' : 'Subir Foto'}
-                  </button>
-                  <input
-                    type="url"
-                    value={avatarUrl}
-                    onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="Ou cole a URL da imagem..."
-                    className="flex-1 min-w-[140px] bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-xs text-parchment-100 placeholder-parchment-300/40 focus:outline-none focus:border-gold-500"
-                  />
-                </div>
-                {avatarError && (
-                  <p className="text-[11px] text-crimson-400">{avatarError}</p>
-                )}
+                <PortraitSelector
+                  value={avatarUrl}
+                  onChange={setAvatarUrl}
+                  campaignId={campaignId}
+                />
               </div>
 
               <div>

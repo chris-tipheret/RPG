@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { SceneEntry, RoleType, SubScene } from '@/types/game';
+import { SceneEntry, RoleType, SubScene, Character } from '@/types/game';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { getAbilityMeta, getSkillMeta } from '@/lib/rules/catalogs';
 import { AudioPlayer } from './AudioPlayer';
@@ -26,6 +26,7 @@ import {
 interface SceneFeedProps {
   entries: SceneEntry[];
   subScenes?: SubScene[];
+  characters?: Character[];
   currentUserId: string;
   currentUserRole: RoleType;
   openingNarrative?: string;
@@ -38,6 +39,7 @@ interface SceneFeedProps {
 export const SceneFeed: React.FC<SceneFeedProps> = ({
   entries,
   subScenes = [],
+  characters = [],
   currentUserId,
   currentUserRole,
   openingNarrative,
@@ -269,17 +271,44 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
             {/* Cabeçalho do Card */}
             <div className="flex items-center justify-between gap-2 border-b border-obsidian-700/60 pb-2">
               <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-serif font-bold ${
-                    isGM
-                      ? 'bg-gold-500 text-obsidian-950 shadow-gold-glow'
-                      : isWhisper
-                      ? 'bg-crimson-700 text-parchment-100'
-                      : 'bg-obsidian-700 text-parchment-200'
-                  }`}
-                >
-                  {isGM ? <Crown className="w-4 h-4" /> : <User className="w-3.5 h-3.5" />}
-                </div>
+                {(() => {
+                  const authorChar = !isGM
+                    ? characters.find(
+                        (c) =>
+                          c.playerId === entry.authorId ||
+                          (entry.characterName && c.name === entry.characterName)
+                      )
+                    : undefined;
+                  if (authorChar?.avatarUrl) {
+                    return (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={authorChar.avatarUrl}
+                        alt={authorChar.name}
+                        className="w-8 h-8 rounded-full object-cover border border-gold-500/70 shrink-0"
+                      />
+                    );
+                  }
+                  return (
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-serif font-bold ${
+                        isGM
+                          ? 'bg-gold-500 text-obsidian-950 shadow-gold-glow'
+                          : isWhisper
+                          ? 'bg-crimson-700 text-parchment-100'
+                          : 'bg-obsidian-700 text-parchment-200'
+                      }`}
+                    >
+                      {isGM ? (
+                        <Crown className="w-4 h-4" />
+                      ) : authorChar?.avatarInitials ? (
+                        authorChar.avatarInitials
+                      ) : (
+                        <User className="w-3.5 h-3.5" />
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 truncate">

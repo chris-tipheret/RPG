@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { uploadOrCompressImage } from '@/lib/media/imageUpload';
+import React, { useState } from 'react';
+import { PortraitSelector } from './PortraitSelector';
 import {
   Character,
   CharacterCondition,
@@ -53,9 +53,9 @@ export const CharacterSheetCard: React.FC<CharacterSheetCardProps> = ({
   const [showSecret, setShowSecret] = useState(false);
   const [showAllSkills, setShowAllSkills] = useState(false);
   const [showAddCondition, setShowAddCondition] = useState(false);
+  const [showPortraitModal, setShowPortraitModal] = useState(false);
   const [customCondition, setCustomCondition] = useState('');
   const [busyAction, setBusyAction] = useState(false);
-  const avatarFileRef = useRef<HTMLInputElement | null>(null);
 
   const canSeeSecret = userRole === 'gm' || character.playerId === currentUserId;
   const canEdit = Boolean(onUpdateCharacter) && (userRole === 'gm' || character.playerId === currentUserId);
@@ -167,45 +167,22 @@ export const CharacterSheetCard: React.FC<CharacterSheetCardProps> = ({
               <img
                 src={character.avatarUrl}
                 alt={character.name}
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-gold-500/70 shadow-gold-glow"
+                className="w-12 h-14 sm:w-14 sm:h-16 rounded-full object-cover border-2 border-gold-500/80 shadow-gold-glow bg-obsidian-900"
               />
             ) : (
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-gold-600 to-obsidian-900 border-2 border-gold-500/70 flex items-center justify-center font-serif font-extrabold text-base sm:text-lg text-parchment-100 shadow-gold-glow">
+              <div className="w-12 h-14 sm:w-14 sm:h-16 rounded-full bg-gradient-to-br from-gold-600 to-obsidian-900 border-2 border-gold-500/70 flex items-center justify-center font-serif font-extrabold text-base sm:text-lg text-parchment-100 shadow-gold-glow">
                 {character.avatarInitials || character.name.slice(0, 2).toUpperCase()}
               </div>
             )}
             {canEdit && onUpdateCharacter && (
-              <>
-                <input
-                  ref={avatarFileRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file || busyAction) return;
-                    setBusyAction(true);
-                    try {
-                      const url = await uploadOrCompressImage(
-                        file,
-                        'avatars',
-                        character.campaignId
-                      );
-                      await onUpdateCharacter(character.id, { avatarUrl: url });
-                    } finally {
-                      setBusyAction(false);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => avatarFileRef.current?.click()}
-                  title="Alterar retrato do personagem"
-                  className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-obsidian-900 border border-gold-500 text-gold-400 text-[10px] flex items-center justify-center hover:bg-gold-500 hover:text-obsidian-950 transition-colors"
-                >
-                  +
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowPortraitModal((prev) => !prev)}
+                title="Escolher retrato histórico ou subir foto"
+                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-obsidian-900 border border-gold-500 text-gold-400 text-[10px] flex items-center justify-center hover:bg-gold-500 hover:text-obsidian-950 transition-colors"
+              >
+                +
+              </button>
             )}
           </div>
           <div>
@@ -233,6 +210,31 @@ export const CharacterSheetCard: React.FC<CharacterSheetCardProps> = ({
           </div>
         )}
       </div>
+
+      {showPortraitModal && canEdit && onUpdateCharacter && (
+        <div className="bg-obsidian-900 border border-gold-500/50 rounded-xl p-3.5 space-y-2 animate-in fade-in">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-serif font-bold text-gold-300">
+              Alterar Retrato Histórico
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowPortraitModal(false)}
+              className="text-parchment-300/70 hover:text-parchment-100 underline"
+            >
+              Fechar
+            </button>
+          </div>
+          <PortraitSelector
+            value={character.avatarUrl || ''}
+            campaignId={character.campaignId}
+            onChange={async (url) => {
+              await onUpdateCharacter(character.id, { avatarUrl: url || undefined });
+              if (url) setShowPortraitModal(false);
+            }}
+          />
+        </div>
+      )}
 
       {/* Barra de Estado: Fôlego & Condições */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-obsidian-900/70 border border-obsidian-750 p-3.5 rounded-xl">

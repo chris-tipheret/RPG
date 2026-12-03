@@ -984,6 +984,7 @@ export default function ChronicleRoomPage() {
               <SceneFeed
                 entries={filteredEntries}
                 subScenes={visibleSubScenes}
+                characters={characters}
                 currentUserId={activeSession.playerId}
                 currentUserRole={activeSession.role}
                 openingNarrative={chapter.openingNarrative}
@@ -1070,35 +1071,55 @@ export default function ChronicleRoomPage() {
                 {characters.map((char) => (
                   <div
                     key={char.id}
-                    onClick={() =>
-                      handleSessionChange({
-                        role: 'player',
-                        playerId: char.playerId,
-                        playerName: char.name,
-                        characterId: char.id,
-                        characterName: char.name,
-                      })
-                    }
-                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                    onClick={() => {
+                      if (!isSupabaseConfigured()) {
+                        handleSessionChange({
+                          role: 'player',
+                          playerId: char.playerId,
+                          playerName: char.name,
+                          characterId: char.id,
+                          characterName: char.name,
+                        });
+                      }
+                    }}
+                    className={`p-3 rounded-xl border transition-all flex items-center gap-3 ${
+                      !isSupabaseConfigured() ? 'cursor-pointer' : ''
+                    } ${
                       activeSession.characterId === char.id
                         ? 'bg-gold-500/10 border-gold-500 shadow-gold-glow'
                         : 'bg-obsidian-850 border-obsidian-750 hover:bg-obsidian-800'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-serif font-bold text-sm text-parchment-100">
-                        {char.name}
-                      </span>
-                      {(() => {
-                        const sig = getSignatureSkill(char);
-                        return sig ? (
-                          <span className="text-[11px] text-gold-400 font-mono font-bold">
-                            {sig.name} (+{sig.level})
-                          </span>
-                        ) : null;
-                      })()}
+                    {char.avatarUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={char.avatarUrl}
+                        alt={char.name}
+                        className="w-10 h-11 rounded-full object-cover border border-gold-500/70 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-11 rounded-full bg-obsidian-800 border border-gold-600/40 flex items-center justify-center font-serif font-bold text-xs text-gold-300 shrink-0">
+                        {char.avatarInitials || char.name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-serif font-bold text-sm text-parchment-100 truncate">
+                          {char.name}
+                        </span>
+                        {(() => {
+                          const sig = getSignatureSkill(char);
+                          return sig ? (
+                            <span className="text-[11px] text-gold-400 font-mono font-bold shrink-0">
+                              {sig.name} (+{sig.level})
+                            </span>
+                          ) : null;
+                        })()}
+                      </div>
+                      <p className="text-xs text-parchment-300/80 mt-0.5 truncate">
+                        {char.historicalConcept}
+                      </p>
                     </div>
-                    <p className="text-xs text-parchment-300/80 mt-1">{char.historicalConcept}</p>
                   </div>
                 ))}
               </div>

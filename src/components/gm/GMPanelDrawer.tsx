@@ -12,6 +12,7 @@ import {
 } from '@/types/game';
 import { CreateClueModal } from './CreateClueModal';
 import { ChapterSummaryModal } from './ChapterSummaryModal';
+import { PortraitSelector } from '../character/PortraitSelector';
 import {
   X,
   Sliders,
@@ -107,6 +108,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   const [npcFormTitle, setNpcFormTitle] = useState('');
   const [npcFormAppearance, setNpcFormAppearance] = useState('');
   const [npcFormGoal, setNpcFormGoal] = useState('');
+  const [npcFormAvatar, setNpcFormAvatar] = useState('');
   const [isSavingNpc, setIsSavingNpc] = useState(false);
 
   // Rascunho Privado com Auto-Save
@@ -800,6 +802,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                         setNpcFormTitle('');
                         setNpcFormAppearance('');
                         setNpcFormGoal('');
+                        setNpcFormAvatar('');
                       }}
                       className="text-[11px] text-parchment-300 underline"
                     >
@@ -838,6 +841,12 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                   placeholder="Objetivo oculto / segredo (só você vê)..."
                   className="w-full bg-crimson-950/30 border border-crimson-800/60 rounded-lg px-2.5 py-1.5 text-red-100 focus:outline-none focus:border-crimson-500 resize-none"
                 />
+                <PortraitSelector
+                  value={npcFormAvatar}
+                  onChange={setNpcFormAvatar}
+                  campaignId={chapter.campaignId}
+                  compact
+                />
                 <button
                   type="button"
                   disabled={!npcFormName.trim() || isSavingNpc}
@@ -852,6 +861,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                           titleRole: npcFormTitle.trim(),
                           appearance: npcFormAppearance.trim(),
                           hiddenGoal: npcFormGoal.trim(),
+                          avatarUrl: npcFormAvatar || undefined,
                         });
                         setEditingNpcId(null);
                       } else {
@@ -861,6 +871,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                           titleRole: npcFormTitle.trim(),
                           appearance: npcFormAppearance.trim(),
                           hiddenGoal: npcFormGoal.trim(),
+                          avatarUrl: npcFormAvatar || undefined,
                           status: 'active',
                         });
                       }
@@ -868,6 +879,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                       setNpcFormTitle('');
                       setNpcFormAppearance('');
                       setNpcFormGoal('');
+                      setNpcFormAvatar('');
                     } finally {
                       setIsSavingNpc(false);
                     }
@@ -923,15 +935,25 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                       className="bg-obsidian-850 border border-obsidian-700 rounded-xl p-3 space-y-2"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h4 className="font-serif font-bold text-sm text-parchment-100">
-                            {npc.name}
-                          </h4>
-                          {npc.titleRole && (
-                            <span className="text-[11px] text-gold-400 block">
-                              {npc.titleRole}
-                            </span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {npc.avatarUrl && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={npc.avatarUrl}
+                              alt={npc.name}
+                              className="w-9 h-9 rounded-full object-cover border border-gold-500/60 shrink-0"
+                            />
                           )}
+                          <div className="min-w-0">
+                            <h4 className="font-serif font-bold text-sm text-parchment-100 truncate">
+                              {npc.name}
+                            </h4>
+                            {npc.titleRole && (
+                              <span className="text-[11px] text-gold-400 block truncate">
+                                {npc.titleRole}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
@@ -942,6 +964,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                               setNpcFormTitle(npc.titleRole);
                               setNpcFormAppearance(npc.appearance);
                               setNpcFormGoal(npc.hiddenGoal);
+                              setNpcFormAvatar(npc.avatarUrl || '');
                             }}
                             className="p-1.5 rounded bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300"
                             title="Editar NPC"
