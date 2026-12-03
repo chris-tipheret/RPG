@@ -27,6 +27,7 @@ export interface ChronicleSnapshot {
 
 export interface IChronicleRepository {
   // Campanhas
+  getMyCampaigns(): Promise<Campaign[]>;
   getCampaign(id: string): Promise<Campaign | null>;
   getCampaignByInviteCode(code: string): Promise<Campaign | null>;
   createCampaign(campaign: Omit<Campaign, 'id' | 'createdAt'>): Promise<Campaign>;

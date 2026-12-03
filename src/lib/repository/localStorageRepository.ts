@@ -98,6 +98,13 @@ export class LocalStorageRepository implements IChronicleRepository {
   }
 
   // Campanhas
+  async getMyCampaigns(): Promise<Campaign[]> {
+    const store = this.getStore();
+    return Object.values(store.campaigns).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
   async getCampaign(id: string): Promise<Campaign | null> {
     const store = this.getStore();
     return store.campaigns[id] || null;

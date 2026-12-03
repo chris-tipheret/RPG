@@ -203,6 +203,47 @@ export class SupabaseRepository implements IChronicleRepository {
 
   // ==================== CAMPANHAS ====================
 
+  async getMyCampaigns(): Promise<Campaign[]> {
+    const userId = await this.getCurrentUserId();
+    if (!userId) return [];
+
+    const [memberRes, gmRes] = await Promise.all([
+      this.db
+        .from('campaign_members')
+        .select('campaign_id')
+        .eq('user_id', userId),
+      this.db
+        .from('campaigns')
+        .select('*')
+        .eq('gm_user_id', userId)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (memberRes.error) throw new Error(memberRes.error.message);
+    if (gmRes.error) throw new Error(gmRes.error.message);
+
+    const gmCampaigns = (gmRes.data || []).map(mapCampaign);
+    const gmIds = new Set(gmCampaigns.map((c) => c.id));
+    const memberIds = (memberRes.data || [])
+      .map((r) => r.campaign_id as string)
+      .filter((cid) => cid && !gmIds.has(cid));
+
+    let joinedCampaigns: Campaign[] = [];
+    if (memberIds.length > 0) {
+      const { data: joinedData, error: joinedErr } = await this.db
+        .from('campaigns')
+        .select('*')
+        .in('id', memberIds)
+        .order('created_at', { ascending: false });
+      if (joinedErr) throw new Error(joinedErr.message);
+      joinedCampaigns = (joinedData || []).map(mapCampaign);
+    }
+
+    return [...gmCampaigns, ...joinedCampaigns].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
   async getCampaign(id: string): Promise<Campaign | null> {
     if (!isUuid(id)) return null;
     const { data, error } = await this.db
@@ -249,10 +290,17 @@ export class SupabaseRepository implements IChronicleRepository {
       .select('*')
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.message.includes('relation') && error.message.includes('does not exist')) {
+        throw new Error(
+          'Tabelas ainda não criadas no Supabase. Execute o script supabase/schema.sql no SQL Editor.'
+        );
+      }
+      throw new Error(`Erro ao criar crônica: ${error.message}`);
+    }
 
     // Garante registro do criador como Mestre em campaign_members
-    await this.db.from('campaign_members').upsert(
+    const { error: memberError } = await this.db.from('campaign_members').upsert(
       {
         campaign_id: data.id,
         user_id: userId,
@@ -261,6 +309,12 @@ export class SupabaseRepository implements IChronicleRepository {
       },
       { onConflict: 'campaign_id,user_id' }
     );
+
+    if (memberError) {
+      throw new Error(
+        `Crônica criada, mas falhou ao registrar o Mestre: ${memberError.message}`
+      );
+    }
 
     return mapCampaign(data);
   }

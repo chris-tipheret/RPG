@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Campaign } from '@/types/game';
 import { DEMO_CAMPAIGN_ID } from '@/lib/repository/seedData';
 import { getRepository, isSupabaseConfigured } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
@@ -50,9 +51,31 @@ export default function LobbyPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [myCampaigns, setMyCampaigns] = useState<Campaign[]>([]);
+  const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(false);
+  const [campaignsError, setCampaignsError] = useState('');
+  const [copiedCampaignId, setCopiedCampaignId] = useState<string | null>(null);
+
+  const loadMyCampaigns = async () => {
+    setIsLoadingCampaigns(true);
+    setCampaignsError('');
+    try {
+      const list = await repo.getMyCampaigns();
+      setMyCampaigns(list);
+    } catch (err) {
+      setCampaignsError(
+        err instanceof Error ? err.message : 'Erro ao carregar suas crônicas.'
+      );
+    } finally {
+      setIsLoadingCampaigns(false);
+    }
+  };
 
   useEffect(() => {
-    if (!supabaseEnabled) return;
+    if (!supabaseEnabled) {
+      loadMyCampaigns();
+      return;
+    }
     const supabase = getBrowserSupabaseClient();
     supabase.auth.getSession().then(({ data }) => {
       const email = data.session?.user?.email || null;
@@ -61,11 +84,21 @@ export default function LobbyPage() {
         const pendingInvite = consumePostLoginRedirect();
         if (pendingInvite) {
           router.replace(pendingInvite);
+          return;
         }
+        loadMyCampaigns();
+      } else {
+        setMyCampaigns([]);
       }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserEmail(session?.user?.email || null);
+      const email = session?.user?.email || null;
+      setUserEmail(email);
+      if (email) {
+        loadMyCampaigns();
+      } else {
+        setMyCampaigns([]);
+      }
     });
     return () => {
       listener.subscription.unsubscribe();
@@ -111,6 +144,7 @@ export default function LobbyPage() {
     setIsCreating(true);
     setCreateError('');
     try {
+      let currentUserId = 'gm-user-id';
       if (supabaseEnabled) {
         const supabase = getBrowserSupabaseClient();
         const { data } = await supabase.auth.getUser();
@@ -118,6 +152,7 @@ export default function LobbyPage() {
           router.push('/login?next=/');
           return;
         }
+        currentUserId = data.user.id;
       }
       const code = Math.random().toString(36).substring(2, 8).toUpperCase();
       const camp = await repo.createCampaign({
@@ -127,8 +162,6 @@ export default function LobbyPage() {
         currentChapterId: '',
       });
 
-      // ApiRepository já cria o Capítulo 1 + cena inicial no servidor se currentChapterId vier preenchido.
-      // Se ainda não tiver currentChapterId (ex: LocalStorageRepository puro), cria manualmente:
       if (!camp.currentChapterId) {
         const chapter = await repo.createChapter({
           campaignId: camp.id,
@@ -142,13 +175,12 @@ export default function LobbyPage() {
           status: 'active',
         });
 
-        // Atualiza o currentChapterId da campanha no repositório (memória compartilhada)
         await repo.updateCampaign(camp.id, { currentChapterId: chapter.id });
 
         await repo.createSceneEntry({
           chapterId: chapter.id,
           authorRole: 'gm',
-          authorId: 'gm-user-id',
+          authorId: currentUserId,
           authorName: 'Mestre (Narrador)',
           type: 'narrative',
           textContent: 'Sejam bem-vindos a esta crônica histórica. O relógio do mundo já está correndo.',
@@ -238,7 +270,107 @@ export default function LobbyPage() {
           </p>
         </div>
 
-        {/* Card Destaque: Campanha de Demonstração 1808 */}
+        {/* Minhas Crônicas (Mesas Criadas ou Participantes) */}
+        {(!supabaseEnabled || userEmail) && (
+          <section className="bg-obsidian-900/90 border border-gold-600/40 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2 border-b border-obsidian-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Scroll className="w-4 h-4 text-gold-400" />
+                <h2 className="font-serif font-bold text-base sm:text-lg text-parchment-100">
+                  Minhas Crônicas
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-gold-400/80">
+                {myCampaigns.length} {myCampaigns.length === 1 ? 'mesa' : 'mesas'}
+              </span>
+            </div>
+
+            {campaignsError && (
+              <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl px-3 py-2 text-xs text-red-200">
+                {campaignsError}
+              </div>
+            )}
+
+            {isLoadingCampaigns ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-28 rounded-2xl bg-obsidian-850 border border-obsidian-800 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : myCampaigns.length === 0 ? (
+              <p className="text-xs text-parchment-300/70 text-center py-4 font-serif">
+                Você ainda não participa de nenhuma crônica. Crie uma nova abaixo ou entre com um código de convite!
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {myCampaigns.map((camp) => {
+                  const isCopied = copiedCampaignId === camp.id;
+                  return (
+                    <div
+                      key={camp.id}
+                      className="bg-obsidian-850 border border-obsidian-700 hover:border-gold-500/60 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-mono text-gold-400 bg-obsidian-900 border border-gold-600/30 px-2 py-0.5 rounded-full">
+                            Código: {camp.inviteCode}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof window !== 'undefined') {
+                                navigator.clipboard.writeText(
+                                  `${window.location.origin}/entrar/${camp.inviteCode}`
+                                );
+                                setCopiedCampaignId(camp.id);
+                                setTimeout(() => setCopiedCampaignId(null), 2000);
+                              }
+                            }}
+                            className="text-[11px] text-parchment-200 hover:text-gold-300 flex items-center gap-1 px-2 py-0.5 rounded-md bg-obsidian-800 border border-obsidian-650"
+                            title="Copiar link de convite"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-400" />
+                                <span className="text-emerald-400">Copiado!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3 text-gold-400" />
+                                <span>Copiar Link</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <h3 className="font-serif font-bold text-sm sm:text-base text-parchment-100 truncate">
+                          {camp.title}
+                        </h3>
+                        <p className="text-[11px] text-parchment-300/70 truncate">
+                          {camp.historicalPeriod}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/cronica/${camp.id}`)}
+                        className="w-full py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-obsidian-950" />
+                        <span>Abrir Mesa</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Card Destaque: Campanha de Demonstração 1808 (visível no Modo Demo) */}
+        {!supabaseEnabled && (
         <div className="bg-gradient-to-br from-obsidian-850 via-obsidian-900 to-obsidian-850 border-2 border-gold-500/60 rounded-3xl p-5 sm:p-8 shadow-2xl relative group overflow-hidden">
           <div className="absolute top-0 right-0 w-32 h-32 bg-gold-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -293,6 +425,7 @@ export default function LobbyPage() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Grid de Opções Secundárias (Código ou Nova Crônica) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -102,6 +102,10 @@ export class ApiRepository implements IChronicleRepository {
   }
 
   // Campanhas
+  async getMyCampaigns(): Promise<Campaign[]> {
+    return [];
+  }
+
   async getCampaign(id: string): Promise<Campaign | null> {
     const snapshot = await this.getSnapshot(id);
     return snapshot ? snapshot.campaign : null;

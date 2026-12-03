@@ -139,7 +139,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={handleCopyLink}
             className="p-1.5 sm:px-2.5 sm:py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-650 hover:border-gold-600/50 text-parchment-200 text-xs rounded-lg transition-colors flex items-center gap-1.5 shadow-sm"
-            title="Copiar link da mesa para convidar amigos"
+            title={
+              inviteCode
+                ? `Copiar link de convite (Código: ${inviteCode})`
+                : 'Copiar link da mesa para convidar amigos'
+            }
           >
             {copiedLink ? (
               <>
@@ -149,7 +153,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             ) : (
               <>
                 <Share2 className="w-3.5 h-3.5 text-gold-400" />
-                <span className="hidden sm:inline font-serif">Convidar</span>
+                <span className="hidden sm:inline font-serif">
+                  {inviteCode ? `Convidar (${inviteCode})` : 'Convidar'}
+                </span>
               </>
             )}
           </button>
