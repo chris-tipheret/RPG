@@ -39,7 +39,7 @@ import { RollRequestModal } from '@/components/gm/RollRequestModal';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { getSignatureSkill } from '@/lib/rules/catalogs';
 import { buildWhatsAppAlertText } from '@/lib/utils/whatsappAlert';
-import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked } from 'lucide-react';
+import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle } from 'lucide-react';
 
 export default function ChronicleRoomPage() {
   const params = useParams();
@@ -69,8 +69,16 @@ export default function ChronicleRoomPage() {
   const [dicePrefill, setDicePrefill] = useState<DiceRollPrefill | null>(null);
   const [showRollRequestModal, setShowRollRequestModal] = useState(false);
   const [showDiaryModal, setShowDiaryModal] = useState(false);
-  const [whatsappToast, setWhatsappToast] = useState(false);
+  const [whatsappCopied, setWhatsappCopied] = useState(false);
+  const [toast, setToast] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [notFound, setNotFound] = useState(false);
+
+  const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ text, tone });
+    setTimeout(() => {
+      setToast((prev) => (prev?.text === text ? null : prev));
+    }, 3200);
+  };
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [showCharacterWizard, setShowCharacterWizard] = useState(false);
   const [showCreateClueModal, setShowCreateClueModal] = useState(false);
@@ -366,13 +374,28 @@ export default function ChronicleRoomPage() {
 
   // Sub-cenas (Criar / Encerrar)
   const handleCreateSubScene = async (subScene: Omit<SubScene, 'id' | 'createdAt'>) => {
-    const created = await repo.createSubScene(subScene);
-    setSubScenes((prev) => [...prev, created]);
+    try {
+      const created = await repo.createSubScene(subScene);
+      setSubScenes((prev) => [...prev, created]);
+      showToast(`Sub-cena "${created.name}" criada.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao criar sub-cena.', 'error');
+      throw err;
+    }
   };
 
   const handleToggleSubSceneStatus = async (id: string, nextStatus: 'active' | 'closed') => {
-    const updated = await repo.updateSubScene(id, { status: nextStatus });
-    setSubScenes((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    try {
+      const updated = await repo.updateSubScene(id, { status: nextStatus });
+      setSubScenes((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      showToast(
+        nextStatus === 'closed'
+          ? `Sub-cena "${updated.name}" encerrada.`
+          : `Sub-cena "${updated.name}" reaberta.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao atualizar sub-cena.', 'error');
+    }
   };
 
   // Copiar Alerta formatado para WhatsApp
@@ -385,38 +408,64 @@ export default function ChronicleRoomPage() {
       url: window.location.href,
     });
     navigator.clipboard.writeText(text);
-    setWhatsappToast(true);
-    setTimeout(() => setWhatsappToast(false), 3000);
+    setWhatsappCopied(true);
+    setTimeout(() => setWhatsappCopied(false), 3000);
+    showToast('Alerta copiado — cole no grupo do WhatsApp');
   };
 
   // Edição e exclusão de turnos do feed
   const handleEditEntry = async (entryId: string, newText: string) => {
-    const updated = await repo.updateSceneEntry(entryId, {
-      textContent: newText,
-      isEdited: true,
-    });
-    setSceneEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    try {
+      const updated = await repo.updateSceneEntry(entryId, {
+        textContent: newText,
+        isEdited: true,
+      });
+      setSceneEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      showToast('Registro atualizado.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao editar registro.', 'error');
+    }
   };
 
   const handleDeleteEntry = async (entryId: string) => {
-    await repo.deleteSceneEntry(entryId);
-    setSceneEntries((prev) => prev.filter((e) => e.id !== entryId));
+    try {
+      await repo.deleteSceneEntry(entryId);
+      setSceneEntries((prev) => prev.filter((e) => e.id !== entryId));
+      showToast('Registro excluído da cena.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao excluir registro.', 'error');
+    }
   };
 
   // Edição e exclusão de pistas / post-its
   const handleUpdateClue = async (clueId: string, updates: Partial<Clue>) => {
-    const updated = await repo.updateClue(clueId, updates);
-    setClues((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    try {
+      const updated = await repo.updateClue(clueId, updates);
+      setClues((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      showToast('Pista atualizada.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao atualizar pista.', 'error');
+    }
   };
 
   const handleDeleteClue = async (clueId: string) => {
-    await repo.deleteClue(clueId);
-    setClues((prev) => prev.filter((c) => c.id !== clueId));
+    try {
+      await repo.deleteClue(clueId);
+      setClues((prev) => prev.filter((c) => c.id !== clueId));
+      showToast('Pista removida do dossiê.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao remover pista.', 'error');
+    }
   };
 
   const handleUpdateStickyNote = async (noteId: string, updates: Partial<StickyNote>) => {
-    const updated = await repo.updateStickyNote(noteId, updates);
-    setStickyNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+    try {
+      const updated = await repo.updateStickyNote(noteId, updates);
+      setStickyNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+      showToast('Nota atualizada.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao atualizar nota.', 'error');
+    }
   };
 
   // Encerrar Capítulo Atual e Abrir Próximo Capítulo (com reset de Fôlego e flags)
@@ -430,38 +479,46 @@ export default function ChronicleRoomPage() {
     };
   }) => {
     if (!chapter || !campaign) return;
+    try {
+      const closed = await repo.updateChapter(chapter.id, {
+        summary: payload.summary,
+        status: 'closed',
+      });
 
-    const closed = await repo.updateChapter(chapter.id, {
-      summary: payload.summary,
-      status: 'closed',
-    });
+      const nextChap = await repo.createChapter({
+        campaignId: campaign.id,
+        number: chapter.number + 1,
+        title: payload.nextChapter.title,
+        openingNarrative: payload.nextChapter.openingNarrative,
+        atmosphere: payload.nextChapter.atmosphere,
+        worldClockDurationHours: payload.nextChapter.worldClockDurationHours,
+        worldClockEndsAt: new Date(
+          Date.now() + payload.nextChapter.worldClockDurationHours * 60 * 60 * 1000
+        ).toISOString(),
+        isClockPaused: false,
+        status: 'active',
+      });
 
-    const nextChap = await repo.createChapter({
-      campaignId: campaign.id,
-      number: chapter.number + 1,
-      title: payload.nextChapter.title,
-      openingNarrative: payload.nextChapter.openingNarrative,
-      atmosphere: payload.nextChapter.atmosphere,
-      worldClockDurationHours: payload.nextChapter.worldClockDurationHours,
-      worldClockEndsAt: new Date(
-        Date.now() + payload.nextChapter.worldClockDurationHours * 60 * 60 * 1000
-      ).toISOString(),
-      isClockPaused: false,
-      status: 'active',
-    });
+      const updatedCampaign = await repo.updateCampaign(campaign.id, {
+        currentChapterId: nextChap.id,
+      });
+      setCampaign(updatedCampaign);
+      setChapter(nextChap);
+      setChapters((prev) => [...prev.map((c) => (c.id === closed.id ? closed : c)), nextChap]);
+      setSubScenes([]);
+      setSelectedSubSceneId('all');
+      setSceneEntries([]);
 
-    const updatedCampaign = await repo.updateCampaign(campaign.id, {
-      currentChapterId: nextChap.id,
-    });
-    setCampaign(updatedCampaign);
-    setChapter(nextChap);
-    setChapters((prev) => [...prev.map((c) => (c.id === closed.id ? closed : c)), nextChap]);
-    setSubScenes([]);
-    setSelectedSubSceneId('all');
-    setSceneEntries([]);
-
-    const refreshedChars = await repo.getCharacters(campaign.id);
-    setCharacters(refreshedChars);
+      const refreshedChars = await repo.getCharacters(campaign.id);
+      setCharacters(refreshedChars);
+      showToast(`Capítulo ${nextChap.number} aberto e Fôlego restaurado!`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Erro ao encerrar capítulo.',
+        'error'
+      );
+      throw err;
+    }
   };
 
   // Atualizar ficha do personagem (Fôlego, Condições, Qualidades/Defeitos)
@@ -809,7 +866,7 @@ export default function ChronicleRoomPage() {
                     className="px-3 py-1.5 bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-600/50 text-emerald-300 text-[11px] font-serif font-bold rounded-xl flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                     title="Copiar resumo e link da cena para colar no WhatsApp"
                   >
-                    {whatsappToast ? (
+                    {whatsappCopied ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
                         <span>Copiado!</span>
@@ -1021,11 +1078,21 @@ export default function ChronicleRoomPage() {
         onSubmitRollRequest={handleSubmitRollRequest}
       />
 
-      {/* Toast de Alerta WhatsApp */}
-      {whatsappToast && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[120] bg-emerald-950 border border-emerald-500 text-emerald-200 px-4 py-2.5 rounded-full shadow-2xl text-xs font-serif font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>Alerta copiado — cole no grupo do WhatsApp</span>
+      {/* Toast Global de Feedback */}
+      {toast && (
+        <div
+          className={`fixed bottom-20 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-full shadow-2xl text-xs font-serif font-semibold flex items-center gap-2 border max-w-[90vw] animate-in fade-in slide-in-from-bottom-2 ${
+            toast.tone === 'error'
+              ? 'bg-crimson-950 border-crimson-500 text-red-200'
+              : 'bg-emerald-950 border-emerald-500 text-emerald-200'
+          }`}
+        >
+          {toast.tone === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0" />
+          ) : (
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span className="truncate">{toast.text}</span>
         </div>
       )}
 

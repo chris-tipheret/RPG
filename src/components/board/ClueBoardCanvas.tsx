@@ -65,6 +65,7 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editNoteText, setEditNoteText] = useState('');
   const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
+  const [confirmDeleteConnId, setConfirmDeleteConnId] = useState<string | null>(null);
 
   // Modo Conexão de Fio Vermelho
   const [isConnectionMode, setIsConnectionMode] = useState(false);
@@ -307,7 +308,8 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
                         </span>
                       )}
                       <button
-                        onClick={() => onDeleteConnection(conn.id)}
+                        type="button"
+                        onClick={() => setConfirmDeleteConnId(conn.id)}
                         className="text-parchment-300/60 hover:text-crimson-400 p-0.5 transition-colors"
                         title="Remover conexão"
                       >
@@ -653,6 +655,38 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
                 className="px-4 py-2 text-xs font-serif font-bold rounded-lg bg-crimson-700 hover:bg-crimson-600 text-parchment-100"
               >
                 Sim, Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Confirmação de Exclusão de Fio Vermelho */}
+      {confirmDeleteConnId && (
+        <div className="fixed inset-0 z-[115] bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-obsidian-900 border border-crimson-600/70 rounded-2xl max-w-sm w-full p-5 space-y-4 text-center shadow-2xl">
+            <h4 className="font-serif font-bold text-base text-parchment-100">
+              Remover este fio vermelho?
+            </h4>
+            <p className="text-xs text-parchment-300/80">
+              A conexão investigativa entre as duas pistas será desfeita no mural.
+            </p>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteConnId(null)}
+                className="px-4 py-2 text-xs rounded-lg bg-obsidian-800 text-parchment-300"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await onDeleteConnection(confirmDeleteConnId);
+                  setConfirmDeleteConnId(null);
+                }}
+                className="px-4 py-2 text-xs font-serif font-bold rounded-lg bg-crimson-700 hover:bg-crimson-600 text-parchment-100"
+              >
+                Sim, Remover
               </button>
             </div>
           </div>
