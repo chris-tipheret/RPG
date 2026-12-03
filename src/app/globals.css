@@ -98,6 +98,74 @@ body {
   pointer-events: none;
 }
 
+.wax-seal-gold {
+  background: radial-gradient(circle at 35% 32%, #FCE8A6 0%, #C8A253 48%, #7C5B19 86%, #453007 100%);
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.55),
+    0 1px 3px rgba(200, 162, 83, 0.4),
+    inset 0 2px 3px rgba(255, 248, 215, 0.65),
+    inset 0 -3px 5px rgba(45, 28, 4, 0.75);
+  border: 1px solid rgba(124, 91, 25, 0.8);
+  position: relative;
+}
+
+.wax-seal-gold::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 245, 205, 0.4);
+  pointer-events: none;
+}
+
+/* Tactile Dossier Variants for Clues */
+.dossier-letter {
+  background:
+    linear-gradient(180deg, rgba(255, 252, 244, 0.45) 0%, transparent 18%),
+    linear-gradient(135deg, #FBF8EE 0%, #EFE6D5 55%, #E0CFAF 100%);
+  color: #2B2118;
+  border: 1px solid #CBB792;
+  box-shadow:
+    0 6px 20px -4px rgba(10, 7, 4, 0.55),
+    inset 0 0 36px rgba(155, 120, 70, 0.18);
+}
+
+.dossier-torn-note {
+  background-color: #F6EEDC;
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 23px,
+      rgba(130, 102, 70, 0.14) 24px
+    );
+  color: #241A11;
+  border: 1px dashed #B89F78;
+  box-shadow:
+    2px 5px 14px rgba(0, 0, 0, 0.48),
+    inset 0 0 22px rgba(165, 130, 82, 0.16);
+}
+
+.dossier-official-doc {
+  background: linear-gradient(160deg, #F8F3E3 0%, #EADEC3 60%, #DCC9A3 100%);
+  color: #1F1710;
+  border: 1px solid #9F7B38;
+  box-shadow:
+    0 8px 24px -4px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 4px rgba(248, 243, 227, 0.55),
+    inset 0 0 0 5px rgba(140, 103, 36, 0.32),
+    inset 0 0 30px rgba(130, 98, 45, 0.16);
+}
+
+.dossier-evidence-folio {
+  background: linear-gradient(145deg, #25201B 0%, #191512 65%, #120F0D 100%);
+  color: #F7F3E9;
+  border: 1px solid rgba(200, 162, 83, 0.45);
+  box-shadow:
+    0 8px 22px -4px rgba(0, 0, 0, 0.7),
+    inset 0 0 24px rgba(200, 162, 83, 0.08);
+}
+
 /* Archival Ink Stamps */
 .ink-stamp-crimson {
   border: 2px dashed #A62639;

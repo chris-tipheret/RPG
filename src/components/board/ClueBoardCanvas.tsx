@@ -3,13 +3,14 @@
 import React, { useState } from 'react';
 import {
   Clue,
+  ClueCategory,
   StickyNote,
   BoardConnection,
   ActiveUserSession,
   RoleType,
 } from '@/types/game';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
-import { ClueCard } from './ClueCard';
+import { ClueCard, CLUE_CATEGORY_META } from './ClueCard';
 import { StickyNoteModal } from './StickyNoteModal';
 import {
   LayoutGrid,
@@ -21,6 +22,8 @@ import {
   Info,
   Trash2,
   Pencil,
+  Pin,
+  ScrollText,
 } from 'lucide-react';
 
 interface ClueBoardCanvasProps {
@@ -55,6 +58,7 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
   onOpenCreateClueModal,
 }) => {
   const [currentSubTab, setCurrentSubTab] = useState<'board' | 'pocket'>('board');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ClueCategory>('all');
   const [showStickyModal, setShowStickyModal] = useState(false);
   const [selectedClueForModal, setSelectedClueForModal] = useState<Clue | null>(null);
   const [isEditingClue, setIsEditingClue] = useState(false);
@@ -81,6 +85,20 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
       c.visibility === 'pocket' &&
       (activeSession.role === 'gm' || c.ownerCharacterId === activeSession.characterId)
   );
+
+  const filteredBoardClues =
+    categoryFilter === 'all'
+      ? boardClues
+      : boardClues.filter((c) => c.category === categoryFilter);
+
+  const categoryFilterOptions: Array<{ key: 'all' | ClueCategory; label: string; count: number }> = [
+    { key: 'all', label: 'Todas', count: boardClues.length },
+    ...(['carta', 'documento', 'anotacao', 'objeto', 'retrato'] as ClueCategory[]).map((cat) => ({
+      key: cat,
+      label: CLUE_CATEGORY_META[cat].shortLabel,
+      count: boardClues.filter((c) => c.category === cat).length,
+    })),
+  ];
 
   // Tratamento da seleção de cards no modo Fio Vermelho
   const handleSelectForConnection = (clueId: string) => {
@@ -127,22 +145,22 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Barra de Sub-Abas: Mural do Grupo vs. Meu Bolso */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-obsidian-900 border border-obsidian-700 p-1.5 rounded-xl">
-        <div className="flex flex-wrap gap-1">
+      {/* Barra de Sub-Abas: Mural Público vs. Meu Bolso */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-obsidian-900 border border-obsidian-700 p-2 rounded-2xl shadow-lg">
+        <div className="flex flex-wrap gap-1.5">
           <button
             onClick={() => {
               try { getAtmosphereEngine().playParchmentRustle(); } catch (e) {}
               setCurrentSubTab('board');
             }}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-xl text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
               currentSubTab === 'board'
                 ? 'bg-gold-500 text-obsidian-950 shadow-gold-glow'
-                : 'text-parchment-300 hover:text-parchment-100 hover:bg-obsidian-800'
+                : 'text-parchment-200 hover:text-parchment-50 hover:bg-obsidian-800 border border-obsidian-700/80'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-            <span>Mural ({boardClues.length})</span>
+            <span>Mural Público ({boardClues.length})</span>
           </button>
 
           <button
@@ -150,16 +168,16 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
               try { getAtmosphereEngine().playParchmentRustle(); } catch (e) {}
               setCurrentSubTab('pocket');
             }}
-            className={`relative px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
+            className={`relative px-3 py-2 rounded-xl text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
               currentSubTab === 'pocket'
-                ? 'bg-crimson-700 text-parchment-100 shadow-md'
-                : 'text-parchment-300 hover:text-parchment-100 hover:bg-obsidian-800'
+                ? 'bg-crimson-700 text-parchment-50 shadow-wax-seal border border-crimson-500/80'
+                : 'text-parchment-200 hover:text-parchment-50 hover:bg-obsidian-800 border border-obsidian-700/80'
             }`}
           >
             <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span>Bolso ({pocketClues.length})</span>
+            <span>Meu Bolso ({pocketClues.length})</span>
             {pocketClues.length > 0 && (
-              <span className="w-2 h-2 rounded-full bg-crimson-400 animate-ping ml-0.5" />
+              <span className="w-2 h-2 rounded-full bg-red-400 animate-ping ml-0.5" />
             )}
           </button>
         </div>
@@ -236,29 +254,36 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
 
       {/* VISÃO DO BOLSO PRIVADO */}
       {currentSubTab === 'pocket' && (
-        <div className="space-y-4">
-          <div className="bg-obsidian-850 border border-crimson-800/60 p-3 rounded-xl text-xs text-parchment-300 flex items-start gap-2.5">
-            <Lock className="w-4 h-4 text-crimson-400 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-serif font-bold text-parchment-100 block">
-                Bolso Secreto de {activeSession.characterName || activeSession.playerName}
+        <div className="space-y-5">
+          <div className="bg-obsidian-900 border border-crimson-700/75 p-3.5 rounded-xl text-xs text-parchment-200 flex items-start gap-3 shadow-md">
+            <div className="w-8 h-8 rounded-full wax-seal-premium flex items-center justify-center shrink-0 mt-0.5">
+              <Lock className="w-4 h-4 text-parchment-50" />
+            </div>
+            <div className="space-y-1">
+              <span className="font-serif font-bold text-sm text-parchment-50 block">
+                Meu Bolso Secreto • {activeSession.characterName || activeSession.playerName}
               </span>
-              <span>
-                Estas pistas estão em sua posse direta. Os demais jogadores não podem vê-las até que você decida clicar em &ldquo;Fixar no Mural do Grupo&rdquo;.
-              </span>
+              <p className="leading-relaxed text-parchment-300">
+                Pistas sigilosas recebidas do Mestre ou recolhidas em segredo. Nenhum outro jogador consegue vê-las até que você toque em &ldquo;Fixar no Mural Público&rdquo;.
+              </p>
+              {activeSession.role === 'gm' && (
+                <p className="text-[11px] text-gold-300 font-serif pt-0.5">
+                  Visão do Mestre ativa: exibindo documentos privados distribuídos aos bolsos da comitiva.
+                </p>
+              )}
             </div>
           </div>
 
           {pocketClues.length === 0 ? (
-            <div className="bg-obsidian-900 border border-obsidian-800 p-8 rounded-2xl text-center space-y-2 text-parchment-300/60">
-              <FileQuestion className="w-8 h-8 mx-auto text-obsidian-600" />
-              <p className="font-serif text-sm">Seu bolso está vazio no momento.</p>
+            <div className="bg-obsidian-900 border border-obsidian-700 p-8 rounded-2xl text-center space-y-2 text-parchment-300/70">
+              <FileQuestion className="w-8 h-8 mx-auto text-obsidian-500" />
+              <p className="font-serif text-sm text-parchment-200">Seu bolso está vazio no momento.</p>
               <p className="text-xs">
                 Investigue compartimentos ou receba notas secretas do Mestre durante os turnos.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
               {pocketClues.map((clue) => (
                 <ClueCard
                   key={clue.id}
@@ -276,13 +301,52 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
 
       {/* VISÃO DO MURAL COMPARTILHADO */}
       {currentSubTab === 'board' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Cabeçalho do Dossiê Público + Filtros por Suporte Físico */}
+          <div className="bg-obsidian-900/90 border border-obsidian-700 rounded-xl p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-parchment-200">
+                <ScrollText className="w-4 h-4 text-gold-400 shrink-0" />
+                <span className="font-serif font-bold text-parchment-100">
+                  Mural Público do Dossiê
+                </span>
+                <span className="hidden sm:inline text-parchment-300/70">
+                  • Visível para todos os integrantes da crônica
+                </span>
+              </div>
+              <span className="text-[10px] font-serif uppercase tracking-wider text-gold-300 bg-obsidian-950 px-2 py-0.5 rounded border border-gold-700/40">
+                {filteredBoardClues.length} {filteredBoardClues.length === 1 ? 'peça' : 'peças'}
+              </span>
+            </div>
+
+            {boardClues.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {categoryFilterOptions
+                  .filter((opt) => opt.key === 'all' || opt.count > 0)
+                  .map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setCategoryFilter(opt.key)}
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-serif font-bold transition-colors border ${
+                        categoryFilter === opt.key
+                          ? 'bg-gold-500 text-obsidian-950 border-gold-400'
+                          : 'bg-obsidian-850 text-parchment-200 hover:bg-obsidian-800 border-obsidian-600'
+                      }`}
+                    >
+                      {opt.label} ({opt.count})
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+
           {/* Relação de Fios Vermelhos Ativos */}
           {boardConnections.length > 0 && (
-            <div className="bg-obsidian-900/95 border border-crimson-800/80 p-3.5 rounded-xl space-y-2 shadow-lg">
-              <span className="text-[11px] font-serif font-bold text-crimson-400 uppercase tracking-widest flex items-center gap-2">
+            <div className="bg-obsidian-900/95 border border-crimson-700/80 p-3.5 rounded-xl space-y-2 shadow-lg">
+              <span className="text-[11px] font-serif font-bold text-red-400 uppercase tracking-widest flex items-center gap-2">
                 <span className="w-3 h-0.5 crimson-thread-line inline-block rounded-full" />
-                <GitBranch className="w-3.5 h-3.5 text-crimson-400" />
+                <GitBranch className="w-3.5 h-3.5 text-red-400" />
                 <span>Fios Vermelhos de Investigação ({boardConnections.length})</span>
               </span>
               <div className="flex flex-wrap gap-2.5">
@@ -298,19 +362,19 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
                       <span className="font-serif font-bold text-parchment-100 truncate max-w-[130px]">
                         {fromClue?.title || 'Pista A'}
                       </span>
-                      <span className="text-crimson-400 font-mono text-xs font-bold">⟷</span>
+                      <span className="text-red-400 font-mono text-xs font-bold">⟷</span>
                       <span className="font-serif font-bold text-parchment-100 truncate max-w-[130px]">
                         {toClue?.title || 'Pista B'}
                       </span>
                       {conn.label && (
-                        <span className="text-[11px] text-parchment-300 italic font-serif bg-obsidian-900 px-1.5 py-0.5 rounded border border-obsidian-750">
+                        <span className="text-[11px] text-parchment-300 italic font-serif bg-obsidian-900 px-1.5 py-0.5 rounded border border-obsidian-700">
                           &ldquo;{conn.label}&rdquo;
                         </span>
                       )}
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteConnId(conn.id)}
-                        className="text-parchment-300/60 hover:text-crimson-400 p-0.5 transition-colors"
+                        className="text-parchment-300/60 hover:text-red-400 p-0.5 transition-colors"
                         title="Remover conexão"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -323,19 +387,33 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
           )}
 
           {/* Grade de Pistas no Quadro */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {boardClues.map((clue) => (
-              <ClueCard
-                key={clue.id}
-                clue={clue}
-                isPocketView={false}
-                isConnectionMode={isConnectionMode}
-                isSelectedForConnection={firstSelectedClueId === clue.id}
-                onSelectForConnection={handleSelectForConnection}
-                onViewDetails={handleOpenClue}
-              />
-            ))}
-          </div>
+          {filteredBoardClues.length === 0 ? (
+            <div className="bg-obsidian-900 border border-obsidian-700 p-8 rounded-2xl text-center space-y-2 text-parchment-300/75">
+              <ScrollText className="w-8 h-8 mx-auto text-obsidian-500" />
+              <p className="font-serif text-sm text-parchment-200">
+                {boardClues.length === 0
+                  ? 'Nenhuma evidência afixada no Mural Público ainda.'
+                  : 'Nenhuma peça desta categoria no mural.'}
+              </p>
+              <p className="text-xs">
+                Quando o grupo descobrir documentos ou fixar pistas do bolso, elas aparecerão aqui como dossiês físicos.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 pt-2">
+              {filteredBoardClues.map((clue) => (
+                <ClueCard
+                  key={clue.id}
+                  clue={clue}
+                  isPocketView={false}
+                  isConnectionMode={isConnectionMode}
+                  isSelectedForConnection={firstSelectedClueId === clue.id}
+                  onSelectForConnection={handleSelectForConnection}
+                  onViewDetails={handleOpenClue}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Post-its de Teoria dos Jogadores */}
           {stickyNotes.length > 0 && (
@@ -472,130 +550,255 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
       )}
 
       {/* Modal de Leitura Detalhada da Pista */}
-      {selectedClueForModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="parchment-sheet parchment-vignette rounded-2xl max-w-lg w-full p-6 sm:p-7 space-y-4 shadow-2xl relative font-serif border border-parchment-300 max-h-[90vh] overflow-y-auto">
-            <button
-              onClick={() => {
-                setSelectedClueForModal(null);
-                setIsEditingClue(false);
-              }}
-              className="absolute top-4 right-4 text-parchment-700 hover:text-obsidian-950 p-1.5 rounded-lg hover:bg-parchment-300/40 transition-colors"
+      {selectedClueForModal && (() => {
+        const modalMeta = CLUE_CATEGORY_META[selectedClueForModal.category] || CLUE_CATEGORY_META.documento;
+        const ModalIcon = modalMeta.icon;
+        const isModalSecret = selectedClueForModal.visibility === 'pocket';
+        const isModalDark = modalMeta.isDark;
+        const canPinFromModal =
+          isModalSecret &&
+          (selectedClueForModal.ownerCharacterId === activeSession.characterId ||
+            activeSession.role === 'gm');
+
+        return (
+          <div
+            onClick={() => {
+              setSelectedClueForModal(null);
+              setIsEditingClue(false);
+            }}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`${modalMeta.cardClass} rounded-2xl max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl relative ${
+                isModalSecret ? 'ring-2 ring-crimson-600/80' : ''
+              }`}
             >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center justify-between gap-2 border-b border-parchment-300/80 pb-2 pr-8">
-              <span className="text-[11px] uppercase font-bold tracking-widest text-parchment-800 font-serif">
-                {selectedClueForModal.category} • Dossiê Oficial
-              </span>
-              {activeSession.role === 'gm' && (onUpdateClue || onDeleteClue) && (
-                <div className="flex items-center gap-1.5 font-sans">
-                  {onUpdateClue && !isEditingClue && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditClueTitle(selectedClueForModal.title);
-                        setEditClueContent(selectedClueForModal.content);
-                        setIsEditingClue(true);
-                      }}
-                      className="px-2 py-1 text-[11px] rounded bg-parchment-200 hover:bg-parchment-300 text-obsidian-950 flex items-center gap-1"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>Editar</span>
-                    </button>
-                  )}
-                  {onDeleteClue && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteClueId(selectedClueForModal.id)}
-                      className="px-2 py-1 text-[11px] rounded bg-crimson-800 hover:bg-crimson-700 text-parchment-100 flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Excluir</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {isEditingClue ? (
-              <div className="space-y-3 font-sans">
-                <input
-                  type="text"
-                  value={editClueTitle}
-                  onChange={(e) => setEditClueTitle(e.target.value)}
-                  className="w-full bg-parchment-100 border border-parchment-400 rounded-lg px-3 py-2 text-sm font-bold text-obsidian-950"
-                />
-                <textarea
-                  rows={4}
-                  value={editClueContent}
-                  onChange={(e) => setEditClueContent(e.target.value)}
-                  className="w-full bg-parchment-100 border border-parchment-400 rounded-lg p-3 text-xs text-obsidian-950 resize-none"
-                />
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingClue(false)}
-                    className="px-3 py-1.5 text-xs rounded-lg bg-parchment-300 text-obsidian-950"
+              {/* Cabeçalho fixo do Dossiê */}
+              <div
+                className={`px-4 sm:px-6 py-3.5 border-b flex items-center justify-between gap-2 shrink-0 ${
+                  isModalDark
+                    ? 'bg-obsidian-950/75 border-obsidian-600'
+                    : 'bg-parchment-100/80 border-parchment-700/25'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center ${
+                      isModalSecret || modalMeta.sealType === 'crimson'
+                        ? 'wax-seal-premium'
+                        : modalMeta.sealType === 'gold'
+                        ? 'wax-seal-gold'
+                        : 'bg-obsidian-900 border border-gold-500/50'
+                    }`}
                   >
-                    Cancelar
-                  </button>
+                    {isModalSecret ? (
+                      <Lock className="w-3.5 h-3.5 text-parchment-50" />
+                    ) : (
+                      <ModalIcon className="w-3.5 h-3.5 text-parchment-50" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <span
+                      className={`text-[10px] uppercase font-bold tracking-widest font-serif block truncate ${
+                        isModalDark ? 'text-gold-300' : 'text-parchment-900'
+                      }`}
+                    >
+                      {modalMeta.label} • {modalMeta.stamp}
+                    </span>
+                    <span
+                      className={`inline-block text-[10px] font-serif font-bold ${
+                        isModalSecret
+                          ? isModalDark
+                            ? 'text-red-400'
+                            : 'text-crimson-700'
+                          : isModalDark
+                          ? 'text-parchment-300'
+                          : 'text-parchment-800'
+                      }`}
+                    >
+                      {isModalSecret ? 'Confidencial • Meu Bolso' : 'Acervo Público do Mural'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0 font-sans">
+                  {activeSession.role === 'gm' && (onUpdateClue || onDeleteClue) && (
+                    <>
+                      {onUpdateClue && !isEditingClue && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditClueTitle(selectedClueForModal.title);
+                            setEditClueContent(selectedClueForModal.content);
+                            setIsEditingClue(true);
+                          }}
+                          className="px-2 py-1.5 text-[11px] rounded-lg bg-parchment-200 hover:bg-parchment-300 text-obsidian-950 font-semibold flex items-center gap-1"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span className="hidden sm:inline">Editar</span>
+                        </button>
+                      )}
+                      {onDeleteClue && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteClueId(selectedClueForModal.id)}
+                          className="px-2 py-1.5 text-[11px] rounded-lg bg-crimson-700 hover:bg-crimson-600 text-parchment-50 font-semibold flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span className="hidden sm:inline">Excluir</span>
+                        </button>
+                      )}
+                    </>
+                  )}
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!onUpdateClue || !editClueTitle.trim() || !editClueContent.trim()) return;
-                      await onUpdateClue(selectedClueForModal.id, {
-                        title: editClueTitle.trim(),
-                        content: editClueContent.trim(),
-                      });
-                      setSelectedClueForModal({
-                        ...selectedClueForModal,
-                        title: editClueTitle.trim(),
-                        content: editClueContent.trim(),
-                      });
+                    onClick={() => {
+                      setSelectedClueForModal(null);
                       setIsEditingClue(false);
                     }}
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-obsidian-900 text-parchment-100"
+                    aria-label="Fechar leitura da pista"
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      isModalDark
+                        ? 'text-parchment-200 hover:bg-obsidian-800'
+                        : 'text-obsidian-950 hover:bg-parchment-300/60'
+                    }`}
                   >
-                    Salvar Alterações
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
               </div>
-            ) : (
-              <>
-                <h3 className="font-bold text-xl sm:text-2xl text-obsidian-950 leading-tight">
-                  {selectedClueForModal.title}
-                </h3>
 
-                {selectedClueForModal.imageUrl && (
-                  <div className="rounded-xl overflow-hidden border border-parchment-300 shadow-md">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedClueForModal.imageUrl}
-                      alt={selectedClueForModal.title}
-                      className="w-full max-h-64 object-cover"
+              {/* Corpo Rolável do Documento */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {isEditingClue ? (
+                  <div className="space-y-3 font-sans">
+                    <input
+                      type="text"
+                      value={editClueTitle}
+                      onChange={(e) => setEditClueTitle(e.target.value)}
+                      className="w-full bg-parchment-50 border border-parchment-700/40 rounded-lg px-3 py-2 text-sm font-bold text-obsidian-950 focus:outline-none focus:ring-2 focus:ring-gold-500"
                     />
+                    <textarea
+                      rows={5}
+                      value={editClueContent}
+                      onChange={(e) => setEditClueContent(e.target.value)}
+                      className="w-full bg-parchment-50 border border-parchment-700/40 rounded-lg p-3 text-sm text-obsidian-950 leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-gold-500"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingClue(false)}
+                        className="px-3 py-2 text-xs rounded-lg bg-parchment-300 text-obsidian-950 font-medium"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!onUpdateClue || !editClueTitle.trim() || !editClueContent.trim()) return;
+                          await onUpdateClue(selectedClueForModal.id, {
+                            title: editClueTitle.trim(),
+                            content: editClueContent.trim(),
+                          });
+                          setSelectedClueForModal({
+                            ...selectedClueForModal,
+                            title: editClueTitle.trim(),
+                            content: editClueContent.trim(),
+                          });
+                          setIsEditingClue(false);
+                        }}
+                        className="px-4 py-2 text-xs font-bold rounded-lg bg-obsidian-900 text-parchment-50"
+                      >
+                        Salvar Alterações
+                      </button>
+                    </div>
                   </div>
+                ) : (
+                  <>
+                    <h3
+                      className={`font-serif font-bold text-xl sm:text-2xl leading-tight ${
+                        isModalDark ? 'text-parchment-50' : 'text-obsidian-950'
+                      }`}
+                    >
+                      {selectedClueForModal.title}
+                    </h3>
+
+                    {selectedClueForModal.imageUrl && (
+                      <div
+                        className={`rounded-xl overflow-hidden border shadow-md ${
+                          isModalDark
+                            ? 'border-gold-600/40 bg-obsidian-950'
+                            : 'border-parchment-700/35 bg-obsidian-900/10'
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={selectedClueForModal.imageUrl}
+                          alt={selectedClueForModal.title}
+                          className={`w-full max-h-72 object-contain mx-auto ${
+                            selectedClueForModal.category === 'retrato' ? 'sepia-[0.15]' : ''
+                          }`}
+                        />
+                      </div>
+                    )}
+
+                    <div
+                      className={`p-4 sm:p-5 rounded-xl border shadow-inner whitespace-pre-wrap ${
+                        selectedClueForModal.category === 'anotacao'
+                          ? 'bg-parchment-50/90 border-parchment-700/30 font-handwriting text-[22px] sm:text-2xl leading-relaxed text-obsidian-950'
+                          : isModalDark
+                          ? 'bg-obsidian-950/75 border-gold-600/30 font-serif text-sm sm:text-base leading-relaxed text-parchment-100'
+                          : 'bg-parchment-50/90 border-parchment-700/30 font-serif text-sm sm:text-[15px] leading-relaxed text-obsidian-950'
+                      }`}
+                    >
+                      &ldquo;{selectedClueForModal.content}&rdquo;
+                    </div>
+
+                    {selectedClueForModal.historicalNote && (
+                      <div
+                        className={`border-t pt-3.5 text-xs sm:text-[13px] font-sans leading-relaxed ${
+                          isModalDark
+                            ? 'border-obsidian-600 text-parchment-200'
+                            : 'border-parchment-700/25 text-parchment-900'
+                        }`}
+                      >
+                        <span
+                          className={`font-serif font-bold block mb-1 ${
+                            isModalDark ? 'text-gold-300' : 'text-obsidian-950'
+                          }`}
+                        >
+                          Contexto Histórico Documentado (1807–1808):
+                        </span>
+                        {selectedClueForModal.historicalNote}
+                      </div>
+                    )}
+
+                    {canPinFromModal && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await handlePinClueWithSound(selectedClueForModal.id);
+                            setSelectedClueForModal({
+                              ...selectedClueForModal,
+                              visibility: 'board',
+                            });
+                          }}
+                          className="w-full py-2.5 bg-crimson-700 hover:bg-crimson-600 text-parchment-50 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+                        >
+                          <Pin className="w-4 h-4" />
+                          <span>Fixar esta Pista no Mural Público</span>
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
-
-                <div className="bg-parchment-100/90 p-4 rounded-xl border border-parchment-300 text-sm leading-relaxed italic shadow-inner">
-                  &ldquo;{selectedClueForModal.content}&rdquo;
-                </div>
-              </>
-            )}
-
-            {selectedClueForModal.historicalNote && (
-              <div className="border-t border-parchment-300/80 pt-3 text-xs text-parchment-800 font-sans">
-                <span className="font-serif font-bold text-obsidian-950 block mb-1">
-                  Contexto Histórico Documentado (1807–1808):
-                </span>
-                {selectedClueForModal.historicalNote}
               </div>
-            )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Confirmação de Exclusão de Pista */}
       {confirmDeleteClueId && onDeleteClue && (
