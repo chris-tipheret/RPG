@@ -12,6 +12,7 @@ import {
 } from '@/types/game';
 import { CreateClueModal } from './CreateClueModal';
 import { ChapterSummaryModal } from './ChapterSummaryModal';
+import { ExportDossierModal } from './ExportDossierModal';
 import { PortraitSelector } from '../character/PortraitSelector';
 import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
 import {
@@ -46,6 +47,7 @@ import {
   Play,
   Copy,
   Wand2,
+  FileDown,
 } from 'lucide-react';
 
 interface GMPanelDrawerProps {
@@ -56,6 +58,7 @@ interface GMPanelDrawerProps {
   characters: Character[];
   entries: SceneEntry[];
   clues: Clue[];
+  campaignTitle?: string;
   campaignHistoricalPeriod: string;
   onUpdateChapter: (updates: Partial<Chapter>) => Promise<void>;
   onCreateClue: (clue: Omit<Clue, 'id' | 'createdAt'>) => Promise<void>;
@@ -89,6 +92,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   characters,
   entries,
   clues,
+  campaignTitle = 'Dossiê Histórico 1808',
   campaignHistoricalPeriod,
   onUpdateChapter,
   onCreateClue,
@@ -207,8 +211,9 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   const [npcResponse, setNpcResponse] = useState('');
   const [isLoadingNPC, setIsLoadingNPC] = useState(false);
 
-  // Modal de Resumo do Capítulo
+  // Modal de Resumo do Capítulo & Exportação
   const [showSummaryModal, setShowSummaryModal] = useState(false);
+  const [showExportDossierModal, setShowExportDossierModal] = useState(false);
 
   if (!isOpen) return null;
 
@@ -831,6 +836,14 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                   className="w-full py-2.5 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold rounded-lg shadow-gold-glow transition-all"
                 >
                   Encerrar Capítulo & Ver Resumo Oficial
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowExportDossierModal(true)}
+                  className="w-full py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-600/50 text-gold-300 font-serif font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>Exportar Dossiê (Markdown / PDF)</span>
                 </button>
               </div>
             </div>
@@ -1474,10 +1487,25 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
       <ChapterSummaryModal
         isOpen={showSummaryModal}
         onClose={() => setShowSummaryModal(false)}
+        campaignTitle={campaignTitle}
+        historicalPeriod={campaignHistoricalPeriod}
         chapter={chapter}
+        characters={characters}
         entries={entries}
         clues={clues}
         onCloseAndOpenNextChapter={onCloseAndOpenNextChapter}
+      />
+
+      {/* Modal de Exportação do Dossiê (Markdown / PDF) */}
+      <ExportDossierModal
+        isOpen={showExportDossierModal}
+        onClose={() => setShowExportDossierModal(false)}
+        campaignTitle={campaignTitle}
+        historicalPeriod={campaignHistoricalPeriod}
+        chapter={chapter}
+        characters={characters}
+        entries={entries}
+        clues={clues}
       />
     </div>
   );

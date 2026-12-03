@@ -376,3 +376,23 @@ body {
 .animate-dice {
   animation: dice-roll 0.4s ease-out;
 }
+
+/* Dedicated @media print layout for Dossier PDF export */
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1c1610 !important;
+    overflow: visible !important;
+  }
+
+  .dossier-print-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

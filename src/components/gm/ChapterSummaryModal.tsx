@@ -1,14 +1,18 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { AtmosphereType, Chapter, SceneEntry, Clue } from '@/types/game';
+import { AtmosphereType, Chapter, Character, SceneEntry, Clue } from '@/types/game';
 import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
-import { X, BookMarked, Copy, Check, Sparkles, Users, KeyRound, AlertTriangle, ArrowRight } from 'lucide-react';
+import { ExportDossierModal } from './ExportDossierModal';
+import { X, BookMarked, Copy, Check, Sparkles, Users, KeyRound, AlertTriangle, ArrowRight, FileDown } from 'lucide-react';
 
 interface ChapterSummaryModalProps {
   isOpen: boolean;
   onClose: () => void;
+  campaignTitle?: string;
+  historicalPeriod?: string;
   chapter: Chapter;
+  characters?: Character[];
   entries: SceneEntry[];
   clues: Clue[];
   onCloseAndOpenNextChapter?: (payload: {
@@ -25,12 +29,16 @@ interface ChapterSummaryModalProps {
 export const ChapterSummaryModal: React.FC<ChapterSummaryModalProps> = ({
   isOpen,
   onClose,
+  campaignTitle = 'Dossiê Histórico 1808',
+  historicalPeriod = '1808 (A Corte Portuguesa no Brasil)',
   chapter,
+  characters = [],
   entries,
   clues,
   onCloseAndOpenNextChapter,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [editableSummary, setEditableSummary] = useState('');
   const [showNextChapterForm, setShowNextChapterForm] = useState(false);
   const [nextTitle, setNextTitle] = useState('');
@@ -452,6 +460,14 @@ _Registrado com tinta ferrogálica nos anais da nau capitânia Príncipe Real._`
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copiado!' : 'Copiar Texto'}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setShowExportModal(true)}
+              className="px-3 py-1.5 font-serif font-bold text-xs bg-obsidian-800 hover:bg-obsidian-700 text-gold-300 rounded-lg border border-gold-600/60 shadow-sm transition-colors flex items-center gap-1.5"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Exportar Dossiê</span>
+            </button>
             {onCloseAndOpenNextChapter && (
               <button
                 type="button"
@@ -499,6 +515,17 @@ _Registrado com tinta ferrogálica nos anais da nau capitânia Príncipe Real._`
           </div>
         </div>
       </div>
+
+      <ExportDossierModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        campaignTitle={campaignTitle}
+        historicalPeriod={historicalPeriod}
+        chapter={chapter}
+        characters={characters}
+        entries={entries}
+        clues={clues}
+      />
     </div>
   );
 };

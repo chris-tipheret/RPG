@@ -980,7 +980,7 @@ export default function ChronicleRoomPage() {
   }
 
   return (
-    <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] print:hidden">
       {/* TopBar com Role Switcher (apenas Demo), Clima e Painel do Mestre */}
       <TopBar
         campaignTitle={campaign.title}
@@ -1564,6 +1564,7 @@ export default function ChronicleRoomPage() {
         characters={characters}
         entries={sceneEntries}
         clues={clues}
+        campaignTitle={campaign.title}
         campaignHistoricalPeriod={campaign.historicalPeriod}
         onUpdateChapter={handleUpdateChapter}
         onCreateClue={handleCreateClue}
