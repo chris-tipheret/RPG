@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Play, Pause, Volume2 } from 'lucide-react';
+import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 
 interface AudioPlayerProps {
   src: string;
@@ -18,6 +19,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   label,
   compact = false,
 }) => {
+  const playerId = useId();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -35,6 +37,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const audio = audioRef.current;
     if (!audio) return;
 
+    const releaseDucking = () => {
+      try {
+        getAtmosphereEngine().setVoiceDucking(playerId, false);
+      } catch {}
+    };
+
     const handleTimeUpdate = () => {
       setCurrentTime(audio.currentTime || 0);
     };
@@ -43,27 +51,44 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         setDuration(audio.duration);
       }
     };
+    const handlePlay = () => {
+      setIsPlaying(true);
+      try {
+        getAtmosphereEngine().setVoiceDucking(playerId, true);
+      } catch {}
+    };
+    const handlePause = () => {
+      setIsPlaying(false);
+      releaseDucking();
+    };
     const handleEnded = () => {
       setIsPlaying(false);
       setCurrentTime(0);
+      releaseDucking();
     };
     const handleError = () => {
       setIsPlaying(false);
       setPlaybackError(true);
+      releaseDucking();
     };
 
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
+    audio.addEventListener('play', handlePlay);
+    audio.addEventListener('pause', handlePause);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
 
     return () => {
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      audio.removeEventListener('play', handlePlay);
+      audio.removeEventListener('pause', handlePause);
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('error', handleError);
+      releaseDucking();
     };
-  }, [src]);
+  }, [src, playerId]);
 
   const togglePlay = async () => {
     const audio = audioRef.current;
@@ -73,14 +98,23 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (isPlaying) {
       audio.pause();
       setIsPlaying(false);
+      try {
+        getAtmosphereEngine().setVoiceDucking(playerId, false);
+      } catch {}
     } else {
       try {
         audio.playbackRate = SPEEDS[speedIndex];
+        try {
+          getAtmosphereEngine().setVoiceDucking(playerId, true);
+        } catch {}
         await audio.play();
         setIsPlaying(true);
       } catch (err) {
         console.warn('Erro ao reproduzir áudio:', err);
         setPlaybackError(true);
+        try {
+          getAtmosphereEngine().setVoiceDucking(playerId, false);
+        } catch {}
       }
     }
   };
@@ -179,7 +213,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       </div>
 
       {playbackError && (
-        <p className="text-[10px] text-crimson-400 font-sans">
+        <p className="text-[10px] text-red-400 font-sans">
           Formato de áudio incompatível neste navegador.
         </p>
       )}

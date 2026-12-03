@@ -45,6 +45,7 @@ export const AudioMixerPopover: React.FC<AudioMixerPopoverProps> = ({
       ambienceVolume: 0.5,
       sfxVolume: 0.7,
       isAudioUnlocked: false,
+      isVoiceDucking: false,
     };
   });
 

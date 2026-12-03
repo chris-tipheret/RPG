@@ -16,6 +16,7 @@ export interface AudioEngineState {
   ambienceVolume: number;
   sfxVolume: number;
   isAudioUnlocked: boolean;
+  isVoiceDucking: boolean;
 }
 
 /**
@@ -74,9 +75,14 @@ export class WebAudioAtmosphereEngine {
   private ambienceTimers: any[] = [];
   private musicTimers: any[] = [];
   private activeMusicNodes: { stop?: () => void; disconnect: () => void }[] = [];
+  private activeVoiceIds: Set<string> = new Set();
 
   // Inscrições de ouvintes de estado
   private subscribers: Set<(state: AudioEngineState) => void> = new Set();
+
+  private getDuckFactor(): number {
+    return this.activeVoiceIds.size > 0 ? 0.12 : 1;
+  }
 
   constructor() {
     // Inicialização sob demanda
@@ -109,12 +115,18 @@ export class WebAudioAtmosphereEngine {
 
         // Barramento de Música
         this.musicGain = this.ctx.createGain();
-        this.musicGain.gain.setValueAtTime(this.musicVolume, this.ctx.currentTime);
+        this.musicGain.gain.setValueAtTime(
+          this.musicVolume * this.getDuckFactor(),
+          this.ctx.currentTime
+        );
         this.musicGain.connect(this.masterGain);
 
         // Barramento de Ambiência
         this.ambienceGain = this.ctx.createGain();
-        this.ambienceGain.gain.setValueAtTime(this.ambienceVolume, this.ctx.currentTime);
+        this.ambienceGain.gain.setValueAtTime(
+          this.ambienceVolume * this.getDuckFactor(),
+          this.ctx.currentTime
+        );
         this.ambienceGain.connect(this.masterGain);
 
         // Barramento de SFX
@@ -167,6 +179,7 @@ export class WebAudioAtmosphereEngine {
       ambienceVolume: this.ambienceVolume,
       sfxVolume: this.sfxVolume,
       isAudioUnlocked: this.isAudioUnlocked,
+      isVoiceDucking: this.activeVoiceIds.size > 0,
     };
   }
 
@@ -209,7 +222,11 @@ export class WebAudioAtmosphereEngine {
   public setMusicVolume(val: number) {
     this.musicVolume = Math.max(0, Math.min(1, val));
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.05);
+      this.musicGain.gain.setTargetAtTime(
+        this.musicVolume * this.getDuckFactor(),
+        this.ctx.currentTime,
+        0.05
+      );
     }
     this.notifyState();
   }
@@ -217,7 +234,38 @@ export class WebAudioAtmosphereEngine {
   public setAmbienceVolume(val: number) {
     this.ambienceVolume = Math.max(0, Math.min(1, val));
     if (this.ambienceGain && this.ctx) {
-      this.ambienceGain.gain.setTargetAtTime(this.ambienceVolume, this.ctx.currentTime, 0.05);
+      this.ambienceGain.gain.setTargetAtTime(
+        this.ambienceVolume * this.getDuckFactor(),
+        this.ctx.currentTime,
+        0.05
+      );
+    }
+    this.notifyState();
+  }
+
+  public setVoiceDucking(sourceId: string, isDucking: boolean) {
+    if (isDucking) {
+      this.activeVoiceIds.add(sourceId);
+    } else {
+      this.activeVoiceIds.delete(sourceId);
+    }
+
+    const factor = this.getDuckFactor();
+    if (this.ctx) {
+      if (this.musicGain) {
+        this.musicGain.gain.setTargetAtTime(
+          this.musicVolume * factor,
+          this.ctx.currentTime,
+          0.12
+        );
+      }
+      if (this.ambienceGain) {
+        this.ambienceGain.gain.setTargetAtTime(
+          this.ambienceVolume * factor,
+          this.ctx.currentTime,
+          0.12
+        );
+      }
     }
     this.notifyState();
   }

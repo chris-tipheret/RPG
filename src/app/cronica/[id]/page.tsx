@@ -23,6 +23,7 @@ import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { DEMO_CHARACTERS } from '@/lib/repository/seedData';
 import { TopBar } from '@/components/layout/TopBar';
 import { BottomNav, MainTabType } from '@/components/layout/BottomNav';
+import { AtmosphereMiniPlayer } from '@/components/layout/AtmosphereMiniPlayer';
 import { WorldClockBanner } from '@/components/layout/WorldClockBanner';
 import { RoleOnboardingModal } from '@/components/layout/RoleOnboardingModal';
 import { SceneFeed } from '@/components/scene/SceneFeed';
@@ -825,7 +826,7 @@ export default function ChronicleRoomPage() {
   }
 
   return (
-    <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col pb-20">
+    <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col pb-32">
       {/* TopBar com Role Switcher (apenas Demo), Clima e Painel do Mestre */}
       <TopBar
         campaignTitle={campaign.title}
@@ -1148,6 +1149,13 @@ export default function ChronicleRoomPage() {
         )}
       </main>
 
+      {/* Mini-Player Discreto e Persistente de Trilha & Atmosfera */}
+      <AtmosphereMiniPlayer
+        campaignId={campaignId}
+        defaultAtmosphere={chapter.atmosphere}
+        isGm={activeSession.role === 'gm'}
+      />
+
       {/* Bottom Navigation Bar (5 Abas Mobile-First) */}
       <BottomNav
         currentTab={currentTab}
@@ -1180,14 +1188,14 @@ export default function ChronicleRoomPage() {
       {/* Toast Global de Feedback */}
       {toast && (
         <div
-          className={`fixed bottom-20 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-full shadow-2xl text-xs font-serif font-semibold flex items-center gap-2 border max-w-[90vw] animate-in fade-in slide-in-from-bottom-2 ${
+          className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-full shadow-2xl text-xs font-serif font-semibold flex items-center gap-2 border max-w-[90vw] animate-in fade-in slide-in-from-bottom-2 ${
             toast.tone === 'error'
-              ? 'bg-crimson-950 border-crimson-500 text-red-200'
+              ? 'bg-red-950 border-crimson-500 text-red-200'
               : 'bg-emerald-950 border-emerald-500 text-emerald-200'
           }`}
         >
           {toast.tone === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-crimson-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
           ) : (
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
           )}
