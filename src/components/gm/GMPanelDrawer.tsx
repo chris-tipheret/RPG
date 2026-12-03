@@ -13,6 +13,7 @@ import {
 import { CreateClueModal } from './CreateClueModal';
 import { ChapterSummaryModal } from './ChapterSummaryModal';
 import { PortraitSelector } from '../character/PortraitSelector';
+import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
 import {
   X,
   Sliders,
@@ -414,10 +415,10 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'mar_caravela', name: 'Ondas do Atlântico' },
-                    { id: 'chuva_lisboa', name: 'Chuva no Tejo' },
-                    { id: 'salao_corte', name: 'Salão da Corte' },
-                    { id: 'porto_noite', name: 'Porto na Penumbra' },
+                    ...HISTORICAL_ATMOSPHERE_PRESETS.map((p) => ({
+                      id: p.id,
+                      name: p.shortLabel,
+                    })),
                     { id: 'silencio', name: 'Silêncio' },
                   ].map((atm) => (
                     <button

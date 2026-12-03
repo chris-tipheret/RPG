@@ -5,6 +5,8 @@ export type MusicTrackType =
   | 'tema_misterio'
   | 'tema_corte'
   | 'tema_taverna'
+  | 'tema_convento'
+  | 'tema_perseguicao'
   | 'silencio';
 
 export interface AudioEngineState {
@@ -58,7 +60,10 @@ export class WebAudioAtmosphereEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicChamberInput: GainNode | null = null;
+  private musicSessionGain: GainNode | null = null;
   private ambienceGain: GainNode | null = null;
+  private ambienceSessionGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
 
   private currentAtmosphere: AtmosphereType = 'silencio';
@@ -113,13 +118,41 @@ export class WebAudioAtmosphereEngine {
         this.masterGain.gain.setValueAtTime(effectiveMaster, this.ctx.currentTime);
         this.masterGain.connect(this.compressor);
 
-        // Barramento de Música
+        // Barramento de Música + Câmara Acústica Oitocentista (Warmth + Delay sutil)
         this.musicGain = this.ctx.createGain();
         this.musicGain.gain.setValueAtTime(
           this.musicVolume * this.getDuckFactor(),
           this.ctx.currentTime
         );
         this.musicGain.connect(this.masterGain);
+
+        this.musicChamberInput = this.ctx.createGain();
+        this.musicChamberInput.gain.setValueAtTime(1.0, this.ctx.currentTime);
+
+        const chamberWarmth = this.ctx.createBiquadFilter();
+        chamberWarmth.type = 'lowpass';
+        chamberWarmth.frequency.setValueAtTime(2800, this.ctx.currentTime);
+        chamberWarmth.Q.setValueAtTime(0.6, this.ctx.currentTime);
+
+        const chamberDelay = this.ctx.createDelay(1.0);
+        chamberDelay.delayTime.setValueAtTime(0.185, this.ctx.currentTime);
+        const chamberFeedback = this.ctx.createGain();
+        chamberFeedback.gain.setValueAtTime(0.22, this.ctx.currentTime);
+        const chamberEchoFilter = this.ctx.createBiquadFilter();
+        chamberEchoFilter.type = 'lowpass';
+        chamberEchoFilter.frequency.setValueAtTime(1450, this.ctx.currentTime);
+        const chamberWetGain = this.ctx.createGain();
+        chamberWetGain.gain.setValueAtTime(0.24, this.ctx.currentTime);
+
+        this.musicChamberInput.connect(chamberWarmth);
+        chamberWarmth.connect(this.musicGain);
+
+        this.musicChamberInput.connect(chamberDelay);
+        chamberDelay.connect(chamberEchoFilter);
+        chamberEchoFilter.connect(chamberWetGain);
+        chamberWetGain.connect(this.musicGain);
+        chamberEchoFilter.connect(chamberFeedback);
+        chamberFeedback.connect(chamberDelay);
 
         // Barramento de Ambiência
         this.ambienceGain = this.ctx.createGain();
@@ -324,14 +357,72 @@ export class WebAudioAtmosphereEngine {
   // SEQUENCIADOR E SINTETIZADOR MUSICAL PROCEDURAL (1808)
   // =========================================================================
 
+  private getMusicTarget(): AudioNode | null {
+    return this.musicSessionGain || this.musicChamberInput || this.musicGain;
+  }
+
+  private getAmbienceTarget(): AudioNode | null {
+    return this.ambienceSessionGain || this.ambienceGain;
+  }
+
+  private retireMusicSession(fadeOut = true) {
+    for (const t of this.musicTimers) {
+      clearInterval(t);
+      clearTimeout(t);
+    }
+    this.musicTimers = [];
+
+    const oldNodes = this.activeMusicNodes;
+    const oldSessionGain = this.musicSessionGain;
+    this.activeMusicNodes = [];
+    this.musicSessionGain = null;
+
+    if (fadeOut && oldSessionGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      try {
+        oldSessionGain.gain.cancelScheduledValues(now);
+        oldSessionGain.gain.setTargetAtTime(0.0001, now, 0.1);
+      } catch {}
+      setTimeout(() => {
+        for (const node of oldNodes) {
+          try {
+            if (node.stop) node.stop();
+            node.disconnect();
+          } catch {}
+        }
+        try {
+          oldSessionGain.disconnect();
+        } catch {}
+      }, 420);
+      return;
+    }
+
+    for (const node of oldNodes) {
+      try {
+        if (node.stop) node.stop();
+        node.disconnect();
+      } catch {}
+    }
+    try {
+      oldSessionGain?.disconnect();
+    } catch {}
+  }
+
   public playMusic(track: MusicTrackType) {
     this.initContext();
-    this.stopMusic();
+    this.retireMusicSession(true);
 
     this.currentMusic = track;
     this.notifyState();
 
     if (track === 'silencio' || !this.ctx || !this.musicGain) return;
+
+    const now = this.ctx.currentTime;
+    const sessionGain = this.ctx.createGain();
+    sessionGain.gain.setValueAtTime(0.001, now);
+    sessionGain.gain.setTargetAtTime(1.0, now, 0.16);
+    sessionGain.connect(this.musicChamberInput || this.musicGain);
+    this.musicSessionGain = sessionGain;
 
     switch (track) {
       case 'tema_travessia':
@@ -346,23 +437,17 @@ export class WebAudioAtmosphereEngine {
       case 'tema_taverna':
         this.startTemaTaverna();
         break;
+      case 'tema_convento':
+        this.startTemaConvento();
+        break;
+      case 'tema_perseguicao':
+        this.startTemaPerseguicao();
+        break;
     }
   }
 
   public stopMusic() {
-    for (const t of this.musicTimers) {
-      clearInterval(t);
-      clearTimeout(t);
-    }
-    this.musicTimers = [];
-
-    for (const node of this.activeMusicNodes) {
-      try {
-        if (node.stop) node.stop();
-        node.disconnect();
-      } catch (e) {}
-    }
-    this.activeMusicNodes = [];
+    this.retireMusicSession(true);
     this.currentMusic = 'silencio';
     this.notifyState();
   }
@@ -546,12 +631,79 @@ export class WebAudioAtmosphereEngine {
     this.musicTimers.push(timer);
   }
 
+  /**
+   * TEMA 5: Vésperas do Convento ('tema_convento')
+   * Órgão sacro suave em Ré dórico + ressonância coral discreta
+   */
+  private startTemaConvento() {
+    if (!this.ctx || !this.musicGain) return;
+
+    const organChords = [
+      [146.83, 220.0, 293.66, 349.23], // Dm
+      [130.81, 196.0, 261.63, 329.63], // C
+      [116.54, 174.61, 233.08, 293.66], // Bb
+      [110.0, 164.81, 220.0, 261.63], // Am
+    ];
+
+    let step = 0;
+    const stepMs = 2600;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.currentMusic !== 'tema_convento') return;
+      const now = this.ctx.currentTime;
+      const chord = organChords[step % organChords.length];
+      chord.forEach((freq, i) => {
+        this.synthesizeOrganPad(now + i * 0.04, freq, 2.5, i === 0 ? 0.14 : 0.08);
+      });
+      if (step % 2 === 1) {
+        this.synthesizeBaroqueFlute(now + 0.6, chord[3] * 1.5, 1.4, 0.08);
+      }
+      step++;
+    };
+
+    tick();
+    const timer = setInterval(tick, stepMs);
+    this.musicTimers.push(timer);
+  }
+
+  /**
+   * TEMA 6: Fuga pelas Vielas ('tema_perseguicao')
+   * Ostinato urgente de cordas graves e cravo agitado em Lá menor
+   */
+  private startTemaPerseguicao() {
+    if (!this.ctx || !this.musicGain) return;
+
+    const ostinato = [110.0, 130.81, 164.81, 174.61, 164.81, 130.81, 146.83, 123.47];
+    let step = 0;
+    const stepMs = 240;
+
+    const tick = () => {
+      if (!this.ctx || !this.musicGain || this.currentMusic !== 'tema_perseguicao') return;
+      const now = this.ctx.currentTime;
+      const freq = ostinato[step % ostinato.length];
+
+      this.synthesizePizzicato(now, freq, step % 4 === 0 ? 0.24 : 0.15);
+      if (step % 2 === 0) {
+        this.synthesizeHarpsichordPluck(now, freq * 2, 0.11);
+      }
+      if (step % 8 === 0) {
+        this.synthesizeBowedString(now, freq * 0.5, 1.7, 0.18);
+      }
+      step++;
+    };
+
+    tick();
+    const timer = setInterval(tick, stepMs);
+    this.musicTimers.push(timer);
+  }
+
   // =========================================================================
   // INSTRUMENTOS PROCEDURAIS (TIMBRES DE ÉPOCA)
   // =========================================================================
 
   private synthesizeHarpsichordPluck(time: number, freq: number, amplitude: number) {
-    if (!this.ctx || !this.musicGain) return;
+    const target = this.getMusicTarget();
+    if (!this.ctx || !target) return;
 
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
@@ -562,25 +714,25 @@ export class WebAudioAtmosphereEngine {
     osc1.frequency.setValueAtTime(freq, time);
 
     osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(freq * 2.01, time);
+    osc2.frequency.setValueAtTime(freq * 2.005, time);
 
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(Math.min(6500, freq * 3.2), time);
-    filter.Q.setValueAtTime(2.2, time);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(3400, freq * 3.1), time);
+    filter.Q.setValueAtTime(1.1, time);
 
     gain.gain.setValueAtTime(0.001, time);
-    gain.gain.linearRampToValueAtTime(amplitude, time + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.75);
+    gain.gain.linearRampToValueAtTime(amplitude * 0.9, time + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.8);
 
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(target);
 
     osc1.start(time);
     osc2.start(time);
-    osc1.stop(time + 0.8);
-    osc2.stop(time + 0.8);
+    osc1.stop(time + 0.85);
+    osc2.stop(time + 0.85);
 
     this.activeMusicNodes.push(osc1, osc2, filter, gain);
   }
@@ -591,36 +743,44 @@ export class WebAudioAtmosphereEngine {
     duration: number,
     amplitude: number
   ) {
-    if (!this.ctx || !this.musicGain) return;
+    const target = this.getMusicTarget();
+    if (!this.ctx || !target) return;
 
     const osc = this.ctx.createOscillator();
+    const oscSoft = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(freq, time);
+    oscSoft.type = 'triangle';
+    oscSoft.frequency.setValueAtTime(freq * 1.003, time);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(Math.max(220, freq * 2.4), time);
-    filter.Q.setValueAtTime(1.5, time);
+    filter.frequency.setValueAtTime(Math.max(210, freq * 2.1), time);
+    filter.Q.setValueAtTime(0.9, time);
 
     gain.gain.setValueAtTime(0.001, time);
-    gain.gain.linearRampToValueAtTime(amplitude, time + 0.22);
-    gain.gain.setValueAtTime(amplitude * 0.85, time + duration * 0.7);
+    gain.gain.linearRampToValueAtTime(amplitude * 0.85, time + 0.28);
+    gain.gain.setValueAtTime(amplitude * 0.72, time + duration * 0.7);
     gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
 
     osc.connect(filter);
+    oscSoft.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(target);
 
     osc.start(time);
+    oscSoft.start(time);
     osc.stop(time + duration + 0.05);
+    oscSoft.stop(time + duration + 0.05);
 
-    this.activeMusicNodes.push(osc, filter, gain);
+    this.activeMusicNodes.push(osc, oscSoft, filter, gain);
   }
 
   private synthesizePizzicato(time: number, freq: number, amplitude: number) {
-    if (!this.ctx || !this.musicGain) return;
+    const target = this.getMusicTarget();
+    if (!this.ctx || !target) return;
 
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
@@ -628,21 +788,21 @@ export class WebAudioAtmosphereEngine {
 
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, time);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.95), time + 0.3);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.96), time + 0.28);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(freq * 2.5, time);
+    filter.frequency.setValueAtTime(freq * 2.3, time);
 
     gain.gain.setValueAtTime(0.001, time);
-    gain.gain.linearRampToValueAtTime(amplitude, time + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.38);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.4);
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(target);
 
     osc.start(time);
-    osc.stop(time + 0.4);
+    osc.stop(time + 0.42);
 
     this.activeMusicNodes.push(osc, filter, gain);
   }
@@ -653,7 +813,8 @@ export class WebAudioAtmosphereEngine {
     duration: number,
     amplitude: number
   ) {
-    if (!this.ctx || !this.musicGain) return;
+    const target = this.getMusicTarget();
+    if (!this.ctx || !target) return;
 
     const osc = this.ctx.createOscillator();
     const vibrato = this.ctx.createOscillator();
@@ -664,21 +825,21 @@ export class WebAudioAtmosphereEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, time);
 
-    vibrato.frequency.setValueAtTime(4.8, time);
-    vibratoGain.gain.setValueAtTime(2.2, time);
+    vibrato.frequency.setValueAtTime(4.5, time);
+    vibratoGain.gain.setValueAtTime(1.9, time);
     vibrato.connect(vibratoGain);
     vibratoGain.connect(osc.frequency);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(freq * 2.8, time);
+    filter.frequency.setValueAtTime(freq * 2.4, time);
 
     gain.gain.setValueAtTime(0.001, time);
-    gain.gain.linearRampToValueAtTime(amplitude, time + 0.06);
+    gain.gain.linearRampToValueAtTime(amplitude * 0.85, time + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(target);
 
     osc.start(time);
     vibrato.start(time);
@@ -689,45 +850,136 @@ export class WebAudioAtmosphereEngine {
   }
 
   private synthesizeLutePluck(time: number, freq: number, amplitude: number) {
-    if (!this.ctx || !this.musicGain) return;
+    const target = this.getMusicTarget();
+    if (!this.ctx || !target) return;
 
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
-    osc.type = 'sawtooth';
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, time);
 
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(freq * 2.2, time);
-    filter.Q.setValueAtTime(1.8, time);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(freq * 2.4, time);
+    filter.Q.setValueAtTime(1.1, time);
 
     gain.gain.setValueAtTime(0.001, time);
-    gain.gain.linearRampToValueAtTime(amplitude, time + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.45);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.48);
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(target);
 
     osc.start(time);
-    osc.stop(time + 0.5);
+    osc.stop(time + 0.52);
 
     this.activeMusicNodes.push(osc, filter, gain);
+  }
+
+  private synthesizeOrganPad(
+    time: number,
+    freq: number,
+    duration: number,
+    amplitude: number
+  ) {
+    const target = this.getMusicTarget();
+    if (!this.ctx || !target) return;
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, time);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(680, time);
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(amplitude, time + 0.45);
+    gain.gain.setValueAtTime(amplitude * 0.9, time + duration - 0.55);
+    gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(target);
+
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + duration + 0.05);
+    osc2.stop(time + duration + 0.05);
+
+    this.activeMusicNodes.push(osc1, osc2, filter, gain);
   }
 
   // =========================================================================
   // ATMOSFERAS SONORAS PROCEDURAIS
   // =========================================================================
 
+  private retireAmbienceSession(fadeOut = true) {
+    for (const t of this.ambienceTimers) {
+      clearInterval(t);
+      clearTimeout(t);
+    }
+    this.ambienceTimers = [];
+
+    const oldNodes = this.activeAmbienceNodes;
+    const oldSessionGain = this.ambienceSessionGain;
+    this.activeAmbienceNodes = [];
+    this.ambienceSessionGain = null;
+
+    if (fadeOut && oldSessionGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      try {
+        oldSessionGain.gain.cancelScheduledValues(now);
+        oldSessionGain.gain.setTargetAtTime(0.0001, now, 0.12);
+      } catch {}
+      setTimeout(() => {
+        for (const node of oldNodes) {
+          try {
+            if (node.stop) node.stop();
+            node.disconnect();
+          } catch {}
+        }
+        try {
+          oldSessionGain.disconnect();
+        } catch {}
+      }, 460);
+      return;
+    }
+
+    for (const node of oldNodes) {
+      try {
+        if (node.stop) node.stop();
+        node.disconnect();
+      } catch {}
+    }
+    try {
+      oldSessionGain?.disconnect();
+    } catch {}
+  }
+
   public play(atmosphere: AtmosphereType) {
     this.initContext();
-    this.stopAmbience();
+    this.retireAmbienceSession(true);
 
     this.currentAtmosphere = atmosphere;
     this.notifyState();
 
     if (atmosphere === 'silencio' || !this.ctx || !this.ambienceGain) return;
+
+    const now = this.ctx.currentTime;
+    const sessionGain = this.ctx.createGain();
+    sessionGain.gain.setValueAtTime(0.001, now);
+    sessionGain.gain.setTargetAtTime(1.0, now, 0.24);
+    sessionGain.connect(this.ambienceGain);
+    this.ambienceSessionGain = sessionGain;
 
     switch (atmosphere) {
       case 'mar_caravela':
@@ -742,133 +994,30 @@ export class WebAudioAtmosphereEngine {
       case 'porto_noite':
         this.buildNightPort();
         break;
+      case 'igreja_convento':
+        this.buildConventSanctuary();
+        break;
+      case 'tensao_perseguicao':
+        this.buildTensionPursuit();
+        break;
     }
   }
 
   public stopAmbience() {
-    for (const t of this.ambienceTimers) {
-      clearInterval(t);
-      clearTimeout(t);
-    }
-    this.ambienceTimers = [];
-
-    for (const node of this.activeAmbienceNodes) {
-      try {
-        if (node.stop) node.stop();
-        node.disconnect();
-      } catch (e) {}
-    }
-    this.activeAmbienceNodes = [];
+    this.retireAmbienceSession(true);
     this.currentAtmosphere = 'silencio';
     this.notifyState();
   }
 
   public stop() {
     this.stopAmbience();
+    this.stopMusic();
   }
 
-  private buildOceanWaves() {
-    if (!this.ctx || !this.ambienceGain) return;
-
+  private createPinkNoiseBuffer(seconds: number): AudioBuffer | null {
+    if (!this.ctx) return null;
     const sampleRate = this.ctx.sampleRate;
-    const now = this.ctx.currentTime;
-    const bufferSize = 3 * sampleRate;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    let lastOut = 0.0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      output[i] = (lastOut + 0.02 * white) / 1.02;
-      lastOut = output[i];
-      output[i] *= 3.5;
-    }
-
-    const whiteNoise = this.ctx.createBufferSource();
-    whiteNoise.buffer = noiseBuffer;
-    whiteNoise.loop = true;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(300, now);
-    filter.Q.setValueAtTime(2.8, now);
-
-    const waveGain = this.ctx.createGain();
-    waveGain.gain.setValueAtTime(0.25, now);
-
-    const lfo = this.ctx.createOscillator();
-    lfo.frequency.setValueAtTime(0.12, now);
-    const lfoGain = this.ctx.createGain();
-    lfoGain.gain.setValueAtTime(220, now);
-
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-
-    whiteNoise.connect(filter);
-    filter.connect(waveGain);
-    waveGain.connect(this.ambienceGain);
-
-    whiteNoise.start(now);
-    lfo.start(now);
-
-    this.activeAmbienceNodes.push(whiteNoise, lfo, filter, waveGain, lfoGain);
-
-    const subOsc = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(44, now);
-    subGain.gain.setValueAtTime(0.1, now);
-    subOsc.connect(subGain);
-    subGain.connect(this.ambienceGain);
-    subOsc.start(now);
-    this.activeAmbienceNodes.push(subOsc, subGain);
-
-    const scheduleTimberCreak = () => {
-      const delay = 4500 + Math.random() * 4500;
-      const timer = setTimeout(() => {
-        this.triggerTimberCreak();
-        scheduleTimberCreak();
-      }, delay);
-      this.ambienceTimers.push(timer);
-    };
-    scheduleTimberCreak();
-  }
-
-  private triggerTimberCreak() {
-    if (!this.ctx || !this.ambienceGain || this.isMuted) return;
-
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'triangle';
-    const baseFreq = 480 + (Math.random() * 120 - 60);
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.linearRampToValueAtTime(baseFreq * 1.07, now + 0.3);
-    osc.frequency.linearRampToValueAtTime(baseFreq * 0.95, now + 0.65);
-
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(baseFreq, now);
-    filter.Q.setValueAtTime(14, now);
-
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.05, now + 0.12);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ambienceGain);
-
-    osc.start(now);
-    osc.stop(now + 0.75);
-  }
-
-  private buildRainLisbon() {
-    if (!this.ctx || !this.ambienceGain) return;
-
-    const sampleRate = this.ctx.sampleRate;
-    const now = this.ctx.currentTime;
-    const bufferSize = 2 * sampleRate;
+    const bufferSize = Math.floor(seconds * sampleRate);
     const noiseBuffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
     const output = noiseBuffer.getChannelData(0);
     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
@@ -881,10 +1030,98 @@ export class WebAudioAtmosphereEngine {
       b3 = 0.8665 * b3 + white * 0.3104856;
       b4 = 0.55 * b4 + white * 0.5329522;
       b5 = -0.7616 * b5 - white * 0.016898;
-      output[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
-      output[i] *= 0.11;
+      output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
       b6 = white * 0.115926;
     }
+    return noiseBuffer;
+  }
+
+  private buildOceanWaves() {
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target) return;
+
+    const now = this.ctx.currentTime;
+    const noiseBuffer = this.createPinkNoiseBuffer(4);
+    if (!noiseBuffer) return;
+
+    const waveNoise = this.ctx.createBufferSource();
+    waveNoise.buffer = noiseBuffer;
+    waveNoise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.Q.setValueAtTime(1.4, now);
+
+    const waveGain = this.ctx.createGain();
+    waveGain.gain.setValueAtTime(0.32, now);
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.setValueAtTime(0.11, now);
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.setValueAtTime(190, now);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+
+    waveNoise.connect(filter);
+    filter.connect(waveGain);
+    waveGain.connect(target);
+
+    waveNoise.start(now);
+    lfo.start(now);
+
+    this.activeAmbienceNodes.push(waveNoise, lfo, filter, waveGain, lfoGain);
+
+    const scheduleTimberCreak = () => {
+      const delay = 5200 + Math.random() * 5500;
+      const timer = setTimeout(() => {
+        this.triggerTimberCreak();
+        scheduleTimberCreak();
+      }, delay);
+      this.ambienceTimers.push(timer);
+    };
+    scheduleTimberCreak();
+  }
+
+  private triggerTimberCreak() {
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    const baseFreq = 260 + (Math.random() * 80 - 40);
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.linearRampToValueAtTime(baseFreq * 1.06, now + 0.35);
+    osc.frequency.linearRampToValueAtTime(baseFreq * 0.94, now + 0.72);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(baseFreq * 1.2, now);
+    filter.Q.setValueAtTime(6, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.038, now + 0.16);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(target);
+
+    osc.start(now);
+    osc.stop(now + 0.8);
+  }
+
+  private buildRainLisbon() {
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target) return;
+
+    const now = this.ctx.currentTime;
+    const noiseBuffer = this.createPinkNoiseBuffer(3);
+    if (!noiseBuffer) return;
 
     const rainSource = this.ctx.createBufferSource();
     rainSource.buffer = noiseBuffer;
@@ -892,21 +1129,21 @@ export class WebAudioAtmosphereEngine {
 
     const bandpass = this.ctx.createBiquadFilter();
     bandpass.type = 'bandpass';
-    bandpass.frequency.setValueAtTime(1150, now);
-    bandpass.Q.setValueAtTime(0.75, now);
+    bandpass.frequency.setValueAtTime(920, now);
+    bandpass.Q.setValueAtTime(0.55, now);
 
     const rainGain = this.ctx.createGain();
-    rainGain.gain.setValueAtTime(0.3, now);
+    rainGain.gain.setValueAtTime(0.28, now);
 
     rainSource.connect(bandpass);
     bandpass.connect(rainGain);
-    rainGain.connect(this.ambienceGain);
+    rainGain.connect(target);
 
     rainSource.start(now);
     this.activeAmbienceNodes.push(rainSource, bandpass, rainGain);
 
     const scheduleDrop = () => {
-      const delay = 350 + Math.random() * 750;
+      const delay = 480 + Math.random() * 900;
       const timer = setTimeout(() => {
         this.triggerRaindrop();
         scheduleDrop();
@@ -917,71 +1154,73 @@ export class WebAudioAtmosphereEngine {
   }
 
   private triggerRaindrop() {
-    if (!this.ctx || !this.ambienceGain || this.isMuted) return;
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target || this.isMuted) return;
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
     osc.type = 'sine';
-    const startFreq = 1800 + Math.random() * 700;
+    const startFreq = 1350 + Math.random() * 550;
     osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(startFreq * 0.45, now + 0.035);
+    osc.frequency.exponentialRampToValueAtTime(startFreq * 0.48, now + 0.04);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.035, now + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    gain.gain.linearRampToValueAtTime(0.022, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
 
     osc.connect(gain);
-    gain.connect(this.ambienceGain);
+    gain.connect(target);
 
     osc.start(now);
-    osc.stop(now + 0.05);
+    osc.stop(now + 0.06);
   }
 
   private buildCourtDrone() {
-    if (!this.ctx || !this.ambienceGain) return;
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target) return;
 
     const now = this.ctx.currentTime;
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    osc1.type = 'triangle';
-    osc1.frequency.setValueAtTime(65.41, now); // C2
-    osc2.type = 'sine';
-    osc2.frequency.setValueAtTime(98.0, now); // G2
+    const noiseBuffer = this.createPinkNoiseBuffer(3.5);
+    if (noiseBuffer) {
+      const hallAir = this.ctx.createBufferSource();
+      hallAir.buffer = noiseBuffer;
+      hallAir.loop = true;
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(220, now);
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(310, now);
+      filter.Q.setValueAtTime(0.9, now);
 
-    const droneGain = this.ctx.createGain();
-    droneGain.gain.setValueAtTime(0.18, now);
+      const airGain = this.ctx.createGain();
+      airGain.gain.setValueAtTime(0.14, now);
 
-    osc1.connect(filter);
-    osc2.connect(filter);
-    filter.connect(droneGain);
-    droneGain.connect(this.ambienceGain);
+      hallAir.connect(filter);
+      filter.connect(airGain);
+      airGain.connect(target);
+      hallAir.start(now);
+      this.activeAmbienceNodes.push(hallAir, filter, airGain);
+    }
 
-    osc1.start(now);
-    osc2.start(now);
-
-    this.activeAmbienceNodes.push(osc1, osc2, filter, droneGain);
+    const warmPad = this.ctx.createOscillator();
+    warmPad.type = 'sine';
+    warmPad.frequency.setValueAtTime(130.81, now);
+    const padGain = this.ctx.createGain();
+    padGain.gain.setValueAtTime(0.045, now);
+    warmPad.connect(padGain);
+    padGain.connect(target);
+    warmPad.start(now);
+    this.activeAmbienceNodes.push(warmPad, padGain);
   }
 
   private buildNightPort() {
-    if (!this.ctx || !this.ambienceGain) return;
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target) return;
 
-    const sampleRate = this.ctx.sampleRate;
     const now = this.ctx.currentTime;
-    const bufferSize = 2 * sampleRate;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      output[i] = (last + 0.015 * white) / 1.015;
-      last = output[i];
-    }
+    const noiseBuffer = this.createPinkNoiseBuffer(4);
+    if (!noiseBuffer) return;
 
     const windSource = this.ctx.createBufferSource();
     windSource.buffer = noiseBuffer;
@@ -989,17 +1228,158 @@ export class WebAudioAtmosphereEngine {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(180, now);
+    filter.frequency.setValueAtTime(240, now);
+    filter.Q.setValueAtTime(0.8, now);
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.setValueAtTime(0.08, now);
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.setValueAtTime(75, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.setValueAtTime(0.24, now);
 
     windSource.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ambienceGain);
+    gain.connect(target);
 
     windSource.start(now);
-    this.activeAmbienceNodes.push(windSource, filter, gain);
+    lfo.start(now);
+    this.activeAmbienceNodes.push(windSource, lfo, lfoGain, filter, gain);
+
+    const scheduleHarborBell = () => {
+      const delay = 6500 + Math.random() * 5500;
+      const timer = setTimeout(() => {
+        this.triggerDistantBell(392.0, 0.025, 2.2);
+        scheduleHarborBell();
+      }, delay);
+      this.ambienceTimers.push(timer);
+    };
+    scheduleHarborBell();
+  }
+
+  private buildConventSanctuary() {
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target) return;
+
+    const now = this.ctx.currentTime;
+    const noiseBuffer = this.createPinkNoiseBuffer(4);
+    if (noiseBuffer) {
+      const air = this.ctx.createBufferSource();
+      air.buffer = noiseBuffer;
+      air.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(210, now);
+      filter.Q.setValueAtTime(1.3, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.15, now);
+
+      air.connect(filter);
+      filter.connect(gain);
+      gain.connect(target);
+      air.start(now);
+      this.activeAmbienceNodes.push(air, filter, gain);
+    }
+
+    const scheduleChime = () => {
+      const delay = 5800 + Math.random() * 5000;
+      const timer = setTimeout(() => {
+        this.triggerDistantBell(293.66, 0.032, 3.0);
+        scheduleChime();
+      }, delay);
+      this.ambienceTimers.push(timer);
+    };
+    scheduleChime();
+  }
+
+  private buildTensionPursuit() {
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target) return;
+
+    const now = this.ctx.currentTime;
+    const noiseBuffer = this.createPinkNoiseBuffer(3);
+    if (noiseBuffer) {
+      const gust = this.ctx.createBufferSource();
+      gust.buffer = noiseBuffer;
+      gust.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(420, now);
+      filter.Q.setValueAtTime(1.1, now);
+
+      const lfo = this.ctx.createOscillator();
+      lfo.frequency.setValueAtTime(0.28, now);
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.setValueAtTime(160, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.24, now);
+
+      gust.connect(filter);
+      filter.connect(gain);
+      gain.connect(target);
+
+      gust.start(now);
+      lfo.start(now);
+      this.activeAmbienceNodes.push(gust, lfo, lfoGain, filter, gain);
+    }
+
+    const pulseTimer = setInterval(() => {
+      const t = this.getAmbienceTarget();
+      if (!this.ctx || !t || this.isMuted || this.currentAtmosphere !== 'tensao_perseguicao') {
+        return;
+      }
+      const pNow = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(68, pNow);
+      osc.frequency.exponentialRampToValueAtTime(40, pNow + 0.16);
+      g.gain.setValueAtTime(0.001, pNow);
+      g.gain.linearRampToValueAtTime(0.06, pNow + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, pNow + 0.22);
+      osc.connect(g);
+      g.connect(t);
+      osc.start(pNow);
+      osc.stop(pNow + 0.25);
+    }, 950);
+    this.ambienceTimers.push(pulseTimer);
+  }
+
+  private triggerDistantBell(freq: number, amplitude: number, decaySec: number) {
+    const target = this.getAmbienceTarget();
+    if (!this.ctx || !target || this.isMuted) return;
+
+    const now = this.ctx.currentTime;
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2.0, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(amplitude, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + decaySec);
+
+    osc1.connect(gain);
+    osc2.connect(gain);
+    gain.connect(target);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + decaySec + 0.05);
+    osc2.stop(now + decaySec + 0.05);
   }
 
   // =========================================================================

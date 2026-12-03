@@ -6,6 +6,7 @@ import {
   MusicTrackType,
   AudioEngineState,
 } from '@/lib/audio/WebAudioAtmosphereEngine';
+import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
 import { AtmosphereType } from '@/types/game';
 import {
   Volume2,
@@ -85,55 +86,21 @@ export const AudioMixerPopover: React.FC<AudioMixerPopoverProps> = ({
     id: MusicTrackType;
     title: string;
     instrumentation: string;
-  }> = [
-    {
-      id: 'tema_travessia',
-      title: 'Travessia do Atlântico',
-      instrumentation: 'Cravo barroco e violoncelo melancólico',
-    },
-    {
-      id: 'tema_misterio',
-      title: 'Sombras no Paiol',
-      instrumentation: 'Pizzicato tenso e viola da gamba',
-    },
-    {
-      id: 'tema_corte',
-      title: 'Minueto do Paço Real',
-      instrumentation: 'Cravo de câmara e flauta barroca',
-    },
-    {
-      id: 'tema_taverna',
-      title: 'Cais de Belém (Taverna)',
-      instrumentation: 'Viola de arame e alaúde luso-brasileiro',
-    },
-  ];
+  }> = HISTORICAL_ATMOSPHERE_PRESETS.map((p) => ({
+    id: p.music,
+    title: p.musicTitle,
+    instrumentation: p.instrumentation,
+  }));
 
   const atmospheres: Array<{
     id: AtmosphereType;
     title: string;
     description: string;
-  }> = [
-    {
-      id: 'mar_caravela',
-      title: 'Nau Capitânia (Ondas)',
-      description: 'Marulho do Atlântico e rangido de carvalho',
-    },
-    {
-      id: 'chuva_lisboa',
-      title: 'Chuva no Tejo',
-      description: 'Precipitação e gotas estocásticas no cais',
-    },
-    {
-      id: 'salao_corte',
-      title: 'Salão da Nobreza',
-      description: 'Drone suave e murmúrios solenes da corte',
-    },
-    {
-      id: 'porto_noite',
-      title: 'Porto na Penumbra',
-      description: 'Brisa marinha noturna e calmaria',
-    },
-  ];
+  }> = HISTORICAL_ATMOSPHERE_PRESETS.map((p) => ({
+    id: p.id,
+    title: p.label,
+    description: p.description,
+  }));
 
   const handleToggleMute = () => {
     try {

@@ -47,6 +47,8 @@ function mapChapter(row: any): Chapter {
     isClockPaused: Boolean(row.is_clock_paused),
     status: row.status,
     summary: row.summary || undefined,
+    customMusicUrl: row.custom_music_url || undefined,
+    customMusicTitle: row.custom_music_title || undefined,
   };
 }
 
@@ -431,13 +433,44 @@ export class SupabaseRepository implements IChronicleRepository {
       payload.is_clock_paused = updates.isClockPaused;
     if (updates.status !== undefined) payload.status = updates.status;
     if (updates.summary !== undefined) payload.summary = updates.summary;
+    if (updates.customMusicUrl !== undefined) {
+      payload.custom_music_url = updates.customMusicUrl || null;
+    }
+    if (updates.customMusicTitle !== undefined) {
+      payload.custom_music_title = updates.customMusicTitle || null;
+    }
 
-    const { data, error } = await this.db
+    let { data, error } = await this.db
       .from('chapters')
       .update(payload)
       .eq('id', id)
       .select('*')
       .single();
+
+    if (
+      error &&
+      (error.message.includes('custom_music_') ||
+        error.message.includes('atmosphere_type'))
+    ) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.custom_music_url;
+      delete fallbackPayload.custom_music_title;
+      if (
+        error.message.includes('atmosphere_type') &&
+        (fallbackPayload.atmosphere === 'igreja_convento' ||
+          fallbackPayload.atmosphere === 'tensao_perseguicao')
+      ) {
+        fallbackPayload.atmosphere = 'porto_noite';
+      }
+      const retry = await this.db
+        .from('chapters')
+        .update(fallbackPayload)
+        .eq('id', id)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw new Error(error.message);
     const updated = mapChapter(data);
@@ -466,22 +499,39 @@ export class SupabaseRepository implements IChronicleRepository {
   }
 
   async createChapter(chapter: Omit<Chapter, 'id'>): Promise<Chapter> {
-    const { data, error } = await this.db
+    const insertPayload: Record<string, unknown> = {
+      campaign_id: chapter.campaignId,
+      number: chapter.number,
+      title: chapter.title,
+      opening_narrative: chapter.openingNarrative,
+      atmosphere: chapter.atmosphere,
+      world_clock_duration_hours: chapter.worldClockDurationHours,
+      world_clock_ends_at: chapter.worldClockEndsAt,
+      is_clock_paused: chapter.isClockPaused,
+      status: chapter.status,
+      summary: chapter.summary || null,
+      custom_music_url: chapter.customMusicUrl || null,
+      custom_music_title: chapter.customMusicTitle || null,
+    };
+
+    let { data, error } = await this.db
       .from('chapters')
-      .insert({
-        campaign_id: chapter.campaignId,
-        number: chapter.number,
-        title: chapter.title,
-        opening_narrative: chapter.openingNarrative,
-        atmosphere: chapter.atmosphere,
-        world_clock_duration_hours: chapter.worldClockDurationHours,
-        world_clock_ends_at: chapter.worldClockEndsAt,
-        is_clock_paused: chapter.isClockPaused,
-        status: chapter.status,
-        summary: chapter.summary || null,
-      })
+      .insert(insertPayload)
       .select('*')
       .single();
+
+    if (error && error.message.includes('custom_music_')) {
+      const fallbackInsert = { ...insertPayload };
+      delete fallbackInsert.custom_music_url;
+      delete fallbackInsert.custom_music_title;
+      const retry = await this.db
+        .from('chapters')
+        .insert(fallbackInsert)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw new Error(error.message);
     return mapChapter(data);

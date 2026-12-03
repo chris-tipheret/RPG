@@ -1343,7 +1343,17 @@ export default function ChronicleRoomPage() {
       <AtmosphereMiniPlayer
         campaignId={campaignId}
         defaultAtmosphere={chapter.atmosphere}
+        roomCustomMusicUrl={chapter.customMusicUrl}
+        roomCustomMusicTitle={chapter.customMusicTitle}
         isGm={activeSession.role === 'gm'}
+        onSyncRoomAudio={async (updates) => {
+          await handleUpdateChapter({
+            atmosphere: updates.atmosphere,
+            customMusicUrl: updates.customMusicUrl,
+            customMusicTitle: updates.customMusicTitle,
+          });
+          showToast('Trilha & atmosfera sincronizadas para toda a sala!');
+        }}
       />
 
       {/* Bottom Navigation Bar (5 Abas Mobile-First) */}

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { AtmosphereType, Chapter, SceneEntry, Clue } from '@/types/game';
+import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
 import { X, BookMarked, Copy, Check, Sparkles, Users, KeyRound, AlertTriangle, ArrowRight } from 'lucide-react';
 
 interface ChapterSummaryModalProps {
@@ -419,10 +420,11 @@ _Registrado com tinta ferrogálica nos anais da nau capitânia Príncipe Real._`
                     onChange={(e) => setNextAtmosphere(e.target.value as AtmosphereType)}
                     className="bg-parchment-100 border border-parchment-400 rounded-lg px-2 py-1.5 text-xs text-obsidian-950"
                   >
-                    <option value="mar_caravela">Ondas do Atlântico</option>
-                    <option value="chuva_lisboa">Chuva no Tejo</option>
-                    <option value="salao_corte">Salão da Corte</option>
-                    <option value="porto_noite">Porto na Penumbra</option>
+                    {HISTORICAL_ATMOSPHERE_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
                     <option value="silencio">Silêncio</option>
                   </select>
                   <select

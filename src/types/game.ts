@@ -3,6 +3,8 @@ export type AtmosphereType =
   | 'chuva_lisboa'
   | 'salao_corte'
   | 'porto_noite'
+  | 'igreja_convento'
+  | 'tensao_perseguicao'
   | 'silencio';
 
 export type RoleType = 'gm' | 'player';
@@ -148,6 +150,8 @@ export interface Chapter {
   isClockPaused: boolean;
   status: 'active' | 'closed';
   summary?: string;
+  customMusicUrl?: string;
+  customMusicTitle?: string;
 }
 
 export interface Character {
