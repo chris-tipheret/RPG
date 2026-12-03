@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { ActiveUserSession, AtmosphereType } from '@/types/game';
 import { AudioMixerPopover } from './AudioMixerPopover';
+import { RulesGuideModal } from './RulesGuideModal';
 import {
   ShieldAlert,
   UserCheck,
@@ -14,6 +15,7 @@ import {
   Music,
   LogOut,
   RefreshCw,
+  HelpCircle,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 
@@ -52,6 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showAudioMixer, setShowAudioMixer] = useState(false);
+  const [showRulesGuide, setShowRulesGuide] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const handleCopyLink = () => {
@@ -171,7 +174,19 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Música de Época, Ambiência e Volumes"
           >
             <Music className="w-3.5 h-3.5" />
-            <span className="hidden md:inline font-serif">Música & Som</span>
+            <span className="hidden md:inline font-serif">Música &amp; Som</span>
+          </button>
+
+          {/* Botão Guia Rápido de Regras (Cola do Jogador 3d6) */}
+          <button
+            type="button"
+            onClick={() => setShowRulesGuide(true)}
+            className="p-1.5 sm:px-2 sm:py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-650 hover:border-gold-500/60 text-gold-300 text-xs rounded-lg transition-colors flex items-center gap-1 shadow-sm"
+            title="Cola do Jogador: Regras rápidas do sistema 3d6"
+            aria-label="Abrir guia rápido de regras 3d6"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-gold-400" />
+            <span className="hidden lg:inline font-serif">Regras</span>
           </button>
 
           {/* Role Switcher (Visível APENAS em Modo Demo) */}
@@ -336,6 +351,12 @@ export const TopBar: React.FC<TopBarProps> = ({
     <AudioMixerPopover
       isOpen={showAudioMixer}
       onClose={() => setShowAudioMixer(false)}
+    />
+
+    {/* Guia Rápido de Regras In-App (Cola do Jogador) */}
+    <RulesGuideModal
+      isOpen={showRulesGuide}
+      onClose={() => setShowRulesGuide(false)}
     />
 
     {/* Modal de Confirmação de Reset dos Dados de Demonstração (fora do header) */}
