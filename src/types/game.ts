@@ -245,6 +245,18 @@ export interface CodexEntry {
   isUnlocked: boolean;
 }
 
+export interface CampaignNpc {
+  id: string;
+  campaignId: string;
+  name: string;
+  titleRole: string;
+  appearance: string;
+  hiddenGoal: string;
+  avatarUrl?: string;
+  status: 'active' | 'archived';
+  createdAt?: string;
+}
+
 export interface OffGameReaction {
   emoji: string;
   count: number;

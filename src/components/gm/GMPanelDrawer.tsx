@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Chapter,
   AtmosphereType,
@@ -8,6 +8,7 @@ import {
   SceneEntry,
   Clue,
   SubScene,
+  CampaignNpc,
 } from '@/types/game';
 import { CreateClueModal } from './CreateClueModal';
 import { ChapterSummaryModal } from './ChapterSummaryModal';
@@ -29,6 +30,11 @@ import {
   Share2,
   Lock,
   Plus,
+  Archive,
+  Pencil,
+  Eye,
+  FileText,
+  Check,
 } from 'lucide-react';
 
 interface GMPanelDrawerProps {
@@ -56,6 +62,12 @@ interface GMPanelDrawerProps {
       worldClockDurationHours: 24 | 48;
     };
   }) => Promise<void>;
+  npcs: CampaignNpc[];
+  onCreateNpc: (npc: Omit<CampaignNpc, 'id' | 'createdAt'>) => Promise<void>;
+  onUpdateNpc: (id: string, updates: Partial<CampaignNpc>) => Promise<void>;
+  onIntroduceNpc: (npc: CampaignNpc) => Promise<void>;
+  initialGmNotes: string;
+  onSaveGmNotes: (notes: string) => Promise<void>;
 }
 
 export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
@@ -74,8 +86,49 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   onOpenRollRequest,
   onCopyWhatsAppAlert,
   onCloseAndOpenNextChapter,
+  npcs,
+  onCreateNpc,
+  onUpdateNpc,
+  onIntroduceNpc,
+  initialGmNotes,
+  onSaveGmNotes,
 }) => {
-  const [activeTab, setActiveTab] = useState<'control' | 'historian' | 'handout_factory'>('control');
+  const [activeTab, setActiveTab] = useState<
+    'control' | 'npcs' | 'notes' | 'historian' | 'handout_factory'
+  >('control');
+
+  // Gestão de NPCs do Escudo
+  const [npcFilter, setNpcFilter] = useState<'active' | 'archived'>('active');
+  const [npcSearch, setNpcSearch] = useState('');
+  const [editingNpcId, setEditingNpcId] = useState<string | null>(null);
+  const [npcFormName, setNpcFormName] = useState('');
+  const [npcFormTitle, setNpcFormTitle] = useState('');
+  const [npcFormAppearance, setNpcFormAppearance] = useState('');
+  const [npcFormGoal, setNpcFormGoal] = useState('');
+  const [isSavingNpc, setIsSavingNpc] = useState(false);
+
+  // Rascunho Privado com Auto-Save
+  const [gmNotesDraft, setGmNotesDraft] = useState(initialGmNotes);
+  const [notesSaveStatus, setNotesSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const notesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setGmNotesDraft(initialGmNotes);
+  }, [initialGmNotes]);
+
+  const handleGmNotesChange = (val: string) => {
+    setGmNotesDraft(val);
+    setNotesSaveStatus('saving');
+    if (notesTimerRef.current) clearTimeout(notesTimerRef.current);
+    notesTimerRef.current = setTimeout(async () => {
+      try {
+        await onSaveGmNotes(val);
+        setNotesSaveStatus('saved');
+      } catch {
+        setNotesSaveStatus('error');
+      }
+    }, 650);
+  };
   const [newSubName, setNewSubName] = useState('');
   const [newSubNote, setNewSubNote] = useState('');
   const [newSubPrivate, setNewSubPrivate] = useState(false);
@@ -242,10 +295,10 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
             </div>
             <div>
               <h2 className="font-serif font-bold text-sm sm:text-base text-parchment-100">
-                Painel do Mestre & Coxia com IA
+                Escudo do Mestre &amp; Coxia com IA
               </h2>
               <p className="text-[11px] text-parchment-300">
-                A IA atua apenas nos bastidores; o Mestre conduz o jogo.
+                Exclusivo do Narrador • Segredos ocultos dos jogadores.
               </p>
             </div>
           </div>
@@ -257,21 +310,43 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
           </button>
         </div>
 
-        {/* Abas do Drawer */}
-        <div className="grid grid-cols-3 border-b border-obsidian-750 bg-obsidian-950 text-xs font-serif font-bold">
+        {/* Abas do Escudo do Mestre */}
+        <div className="flex overflow-x-auto no-scrollbar border-b border-obsidian-750 bg-obsidian-950 text-xs font-serif font-bold shrink-0">
           <button
             onClick={() => setActiveTab('control')}
-            className={`py-2.5 transition-colors border-b-2 ${
+            className={`px-3 py-2.5 whitespace-nowrap transition-colors border-b-2 ${
               activeTab === 'control'
                 ? 'border-gold-500 text-gold-400 bg-obsidian-850'
                 : 'border-transparent text-parchment-300 hover:text-parchment-100'
             }`}
           >
-            Controle de Cena
+            Cena &amp; Relógio
+          </button>
+          <button
+            onClick={() => setActiveTab('npcs')}
+            className={`px-3 py-2.5 whitespace-nowrap transition-colors border-b-2 flex items-center gap-1 ${
+              activeTab === 'npcs'
+                ? 'border-gold-500 text-gold-400 bg-obsidian-850'
+                : 'border-transparent text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 text-gold-400" />
+            <span>NPCs ({npcs.filter((n) => n.status === 'active').length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('notes')}
+            className={`px-3 py-2.5 whitespace-nowrap transition-colors border-b-2 flex items-center gap-1 ${
+              activeTab === 'notes'
+                ? 'border-gold-500 text-gold-400 bg-obsidian-850'
+                : 'border-transparent text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 text-gold-400" />
+            <span>Rascunho</span>
           </button>
           <button
             onClick={() => setActiveTab('historian')}
-            className={`py-2.5 transition-colors border-b-2 flex items-center justify-center gap-1 ${
+            className={`px-3 py-2.5 whitespace-nowrap transition-colors border-b-2 flex items-center gap-1 ${
               activeTab === 'historian'
                 ? 'border-gold-500 text-gold-400 bg-obsidian-850'
                 : 'border-transparent text-parchment-300 hover:text-parchment-100'
@@ -282,14 +357,14 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('handout_factory')}
-            className={`py-2.5 transition-colors border-b-2 flex items-center justify-center gap-1 ${
+            className={`px-3 py-2.5 whitespace-nowrap transition-colors border-b-2 flex items-center gap-1 ${
               activeTab === 'handout_factory'
                 ? 'border-gold-500 text-gold-400 bg-obsidian-850'
                 : 'border-transparent text-parchment-300 hover:text-parchment-100'
             }`}
           >
             <FilePlus className="w-3.5 h-3.5 text-gold-400" />
-            <span>Handouts & NPCs</span>
+            <span>Handouts</span>
           </button>
         </div>
 
@@ -536,6 +611,253 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                   Encerrar Capítulo & Ver Resumo Oficial
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* ABA: NPCS DA CRÔNICA */}
+          {activeTab === 'npcs' && (
+            <div className="space-y-4 text-xs">
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-serif font-bold text-parchment-100">
+                    {editingNpcId ? 'Editar NPC' : 'Novo NPC da Crônica'}
+                  </span>
+                  {editingNpcId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingNpcId(null);
+                        setNpcFormName('');
+                        setNpcFormTitle('');
+                        setNpcFormAppearance('');
+                        setNpcFormGoal('');
+                      }}
+                      className="text-[11px] text-parchment-300 underline"
+                    >
+                      Cancelar edição
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={npcFormName}
+                    onChange={(e) => setNpcFormName(e.target.value)}
+                    placeholder="Nome do NPC *"
+                    className="bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-gold-500"
+                  />
+                  <input
+                    type="text"
+                    value={npcFormTitle}
+                    onChange={(e) => setNpcFormTitle(e.target.value)}
+                    placeholder="Título / Ocupação"
+                    className="bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-gold-500"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  value={npcFormAppearance}
+                  onChange={(e) => setNpcFormAppearance(e.target.value)}
+                  placeholder="Aparência e trejeitos (usado ao apresentar na cena)..."
+                  className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-gold-500 resize-none"
+                />
+                <textarea
+                  rows={2}
+                  value={npcFormGoal}
+                  onChange={(e) => setNpcFormGoal(e.target.value)}
+                  placeholder="Objetivo oculto / segredo (só você vê)..."
+                  className="w-full bg-crimson-950/30 border border-crimson-800/60 rounded-lg px-2.5 py-1.5 text-red-100 focus:outline-none focus:border-crimson-500 resize-none"
+                />
+                <button
+                  type="button"
+                  disabled={!npcFormName.trim() || isSavingNpc}
+                  onClick={async () => {
+                    if (!npcFormName.trim()) return;
+                    setIsSavingNpc(true);
+                    try {
+                      if (editingNpcId) {
+                        await onUpdateNpc(editingNpcId, {
+                          campaignId: chapter.campaignId,
+                          name: npcFormName.trim(),
+                          titleRole: npcFormTitle.trim(),
+                          appearance: npcFormAppearance.trim(),
+                          hiddenGoal: npcFormGoal.trim(),
+                        });
+                        setEditingNpcId(null);
+                      } else {
+                        await onCreateNpc({
+                          campaignId: chapter.campaignId,
+                          name: npcFormName.trim(),
+                          titleRole: npcFormTitle.trim(),
+                          appearance: npcFormAppearance.trim(),
+                          hiddenGoal: npcFormGoal.trim(),
+                          status: 'active',
+                        });
+                      }
+                      setNpcFormName('');
+                      setNpcFormTitle('');
+                      setNpcFormAppearance('');
+                      setNpcFormGoal('');
+                    } finally {
+                      setIsSavingNpc(false);
+                    }
+                  }}
+                  className="w-full py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold rounded-lg transition-colors disabled:opacity-40"
+                >
+                  {isSavingNpc
+                    ? 'Salvando...'
+                    : editingNpcId
+                    ? 'Atualizar NPC'
+                    : 'Adicionar NPC ao Escudo'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={npcSearch}
+                  onChange={(e) => setNpcSearch(e.target.value)}
+                  placeholder="Filtrar NPCs..."
+                  className="flex-1 bg-obsidian-850 border border-obsidian-700 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-gold-500"
+                />
+                <div className="flex bg-obsidian-950 rounded-lg p-0.5 border border-obsidian-800">
+                  {(['active', 'archived'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setNpcFilter(st)}
+                      className={`px-2.5 py-1 rounded text-[11px] font-serif ${
+                        npcFilter === st
+                          ? 'bg-gold-500 text-obsidian-950 font-bold'
+                          : 'text-parchment-300/70'
+                      }`}
+                    >
+                      {st === 'active' ? 'Ativos' : 'Arquivados'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {npcs
+                  .filter(
+                    (n) =>
+                      n.status === npcFilter &&
+                      (!npcSearch.trim() ||
+                        n.name.toLowerCase().includes(npcSearch.toLowerCase()) ||
+                        n.titleRole.toLowerCase().includes(npcSearch.toLowerCase()))
+                  )
+                  .map((npc) => (
+                    <div
+                      key={npc.id}
+                      className="bg-obsidian-850 border border-obsidian-700 rounded-xl p-3 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-serif font-bold text-sm text-parchment-100">
+                            {npc.name}
+                          </h4>
+                          {npc.titleRole && (
+                            <span className="text-[11px] text-gold-400 block">
+                              {npc.titleRole}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNpcId(npc.id);
+                              setNpcFormName(npc.name);
+                              setNpcFormTitle(npc.titleRole);
+                              setNpcFormAppearance(npc.appearance);
+                              setNpcFormGoal(npc.hiddenGoal);
+                            }}
+                            className="p-1.5 rounded bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300"
+                            title="Editar NPC"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateNpc(npc.id, {
+                                campaignId: chapter.campaignId,
+                                status: npc.status === 'active' ? 'archived' : 'active',
+                              })
+                            }
+                            className="p-1.5 rounded bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300"
+                            title={npc.status === 'active' ? 'Arquivar NPC' : 'Reativar NPC'}
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {npc.appearance && (
+                        <p className="text-[11px] text-parchment-200/80 leading-relaxed">
+                          <strong className="text-parchment-100">Aparência:</strong> {npc.appearance}
+                        </p>
+                      )}
+                      {npc.hiddenGoal && (
+                        <p className="text-[11px] text-red-200/90 bg-crimson-950/40 border border-crimson-800/50 rounded-lg px-2.5 py-1.5">
+                          <strong>Objetivo Oculto:</strong> {npc.hiddenGoal}
+                        </p>
+                      )}
+
+                      {npc.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onIntroduceNpc(npc);
+                            onClose();
+                          }}
+                          className="w-full py-1.5 bg-obsidian-800 hover:bg-gold-500 hover:text-obsidian-950 border border-gold-600/40 text-gold-300 font-serif font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Apresentar na Cena (1 clique)</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {/* ABA: RASCUNHO PRIVADO DO MESTRE */}
+          {activeTab === 'notes' && (
+            <div className="space-y-3 text-xs h-full flex flex-col">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-serif font-bold text-sm text-gold-400">
+                    Bloco de Rascunho Privado
+                  </h3>
+                  <p className="text-[11px] text-parchment-300/70">
+                    Invisível para jogadores. Ideal para cenas futuras, segredos e ganchos.
+                  </p>
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-obsidian-850 border border-obsidian-700 text-parchment-300 flex items-center gap-1 shrink-0">
+                  {notesSaveStatus === 'saving' && 'Salvando...'}
+                  {notesSaveStatus === 'saved' && (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-400" />
+                      <span className="text-emerald-300">Salvo</span>
+                    </>
+                  )}
+                  {notesSaveStatus === 'error' && (
+                    <span className="text-crimson-400">Erro ao salvar</span>
+                  )}
+                  {notesSaveStatus === 'idle' && 'Auto-save ativo'}
+                </span>
+              </div>
+
+              <textarea
+                value={gmNotesDraft}
+                onChange={(e) => handleGmNotesChange(e.target.value)}
+                placeholder="Anote aqui segredos da trama, ideias de sub-cenas, pistas que pretende soltar no próximo capítulo..."
+                className="flex-1 min-h-[320px] w-full bg-obsidian-850 border border-gold-600/40 focus:border-gold-500 rounded-xl p-3.5 text-xs sm:text-sm text-parchment-100 leading-relaxed focus:outline-none resize-none"
+              />
             </div>
           )}
 

@@ -9,6 +9,7 @@ import {
   BoardConnection,
   CodexEntry,
   OffGameMessage,
+  CampaignNpc,
 } from '@/types/game';
 
 export interface ChronicleSnapshot {
@@ -82,6 +83,13 @@ export interface IChronicleRepository {
   getOffGameMessages(campaignId: string): Promise<OffGameMessage[]>;
   createOffGameMessage(msg: Omit<OffGameMessage, 'id' | 'createdAt'>): Promise<OffGameMessage>;
   toggleOffGameReaction(messageId: string, emoji: string, authorName: string): Promise<void>;
+
+  // Escudo do Mestre: NPCs e Rascunho Privado
+  getNpcs(campaignId: string): Promise<CampaignNpc[]>;
+  createNpc(npc: Omit<CampaignNpc, 'id' | 'createdAt'>): Promise<CampaignNpc>;
+  updateNpc(id: string, updates: Partial<CampaignNpc>): Promise<CampaignNpc>;
+  getGmNotes(campaignId: string): Promise<string>;
+  saveGmNotes(campaignId: string, notes: string): Promise<void>;
 
   // Utilitário de demonstração
   resetDemoData(): Promise<void>;

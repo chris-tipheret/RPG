@@ -10,6 +10,7 @@ import {
   BoardConnection,
   CodexEntry,
   OffGameMessage,
+  CampaignNpc,
 } from '@/types/game';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
@@ -999,6 +1000,170 @@ export class SupabaseRepository implements IChronicleRepository {
 
   async resetDemoData(): Promise<void> {
     // Em produção Supabase, não reseta dados reais do banco.
+  }
+
+  // ==================== ESCUDO DO MESTRE: NPCs & RASCUNHO ====================
+
+  private isMissingTableError(msg: string): boolean {
+    const lower = msg.toLowerCase();
+    return (
+      (lower.includes('relation') && lower.includes('does not exist')) ||
+      lower.includes('could not find the table') ||
+      lower.includes('schema cache')
+    );
+  }
+
+  async getNpcs(campaignId: string): Promise<CampaignNpc[]> {
+    if (!isUuid(campaignId)) return [];
+    const { data, error } = await this.db
+      .from('campaign_npcs')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      if (this.isMissingTableError(error.message) && typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem(`dossie_gm_npcs_${campaignId}`);
+          return raw ? JSON.parse(raw) : [];
+        } catch {
+          return [];
+        }
+      }
+      throw new Error(error.message);
+    }
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      campaignId: row.campaign_id,
+      name: row.name,
+      titleRole: row.title_role || '',
+      appearance: row.appearance || '',
+      hiddenGoal: row.hidden_goal || '',
+      avatarUrl: row.avatar_url || undefined,
+      status: row.status === 'archived' ? 'archived' : 'active',
+      createdAt: row.created_at,
+    }));
+  }
+
+  async createNpc(npc: Omit<CampaignNpc, 'id' | 'createdAt'>): Promise<CampaignNpc> {
+    const { data, error } = await this.db
+      .from('campaign_npcs')
+      .insert({
+        campaign_id: npc.campaignId,
+        name: npc.name,
+        title_role: npc.titleRole,
+        appearance: npc.appearance,
+        hidden_goal: npc.hiddenGoal,
+        avatar_url: npc.avatarUrl || null,
+        status: npc.status || 'active',
+      })
+      .select('*')
+      .single();
+
+    if (error) {
+      if (this.isMissingTableError(error.message) && typeof window !== 'undefined') {
+        const fallbackNpc: CampaignNpc = {
+          ...npc,
+          id: 'npc-' + Math.random().toString(36).substring(2, 9),
+          createdAt: new Date().toISOString(),
+        };
+        const existing = await this.getNpcs(npc.campaignId);
+        localStorage.setItem(
+          `dossie_gm_npcs_${npc.campaignId}`,
+          JSON.stringify([fallbackNpc, ...existing])
+        );
+        return fallbackNpc;
+      }
+      throw new Error(error.message);
+    }
+
+    return {
+      id: data.id,
+      campaignId: data.campaign_id,
+      name: data.name,
+      titleRole: data.title_role || '',
+      appearance: data.appearance || '',
+      hiddenGoal: data.hidden_goal || '',
+      avatarUrl: data.avatar_url || undefined,
+      status: data.status === 'archived' ? 'archived' : 'active',
+      createdAt: data.created_at,
+    };
+  }
+
+  async updateNpc(id: string, updates: Partial<CampaignNpc>): Promise<CampaignNpc> {
+    const payload: Record<string, unknown> = {};
+    if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.titleRole !== undefined) payload.title_role = updates.titleRole;
+    if (updates.appearance !== undefined) payload.appearance = updates.appearance;
+    if (updates.hiddenGoal !== undefined) payload.hidden_goal = updates.hiddenGoal;
+    if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl || null;
+    if (updates.status !== undefined) payload.status = updates.status;
+
+    if (!isUuid(id) && typeof window !== 'undefined' && updates.campaignId) {
+      const existing = await this.getNpcs(updates.campaignId);
+      const next = existing.map((n) => (n.id === id ? { ...n, ...updates } : n));
+      localStorage.setItem(`dossie_gm_npcs_${updates.campaignId}`, JSON.stringify(next));
+      const found = next.find((n) => n.id === id);
+      if (found) return found;
+    }
+
+    const { data, error } = await this.db
+      .from('campaign_npcs')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return {
+      id: data.id,
+      campaignId: data.campaign_id,
+      name: data.name,
+      titleRole: data.title_role || '',
+      appearance: data.appearance || '',
+      hiddenGoal: data.hidden_goal || '',
+      avatarUrl: data.avatar_url || undefined,
+      status: data.status === 'archived' ? 'archived' : 'active',
+      createdAt: data.created_at,
+    };
+  }
+
+  async getGmNotes(campaignId: string): Promise<string> {
+    if (!isUuid(campaignId)) return '';
+    const { data, error } = await this.db
+      .from('campaign_gm_secrets')
+      .select('notes')
+      .eq('campaign_id', campaignId)
+      .maybeSingle();
+
+    if (error) {
+      if (this.isMissingTableError(error.message) && typeof window !== 'undefined') {
+        return localStorage.getItem(`dossie_gm_notes_${campaignId}`) || '';
+      }
+      throw new Error(error.message);
+    }
+    return data?.notes || '';
+  }
+
+  async saveGmNotes(campaignId: string, notes: string): Promise<void> {
+    if (!isUuid(campaignId)) return;
+    const { error } = await this.db.from('campaign_gm_secrets').upsert(
+      {
+        campaign_id: campaignId,
+        notes,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'campaign_id' }
+    );
+
+    if (error) {
+      if (this.isMissingTableError(error.message) && typeof window !== 'undefined') {
+        localStorage.setItem(`dossie_gm_notes_${campaignId}`, notes);
+        return;
+      }
+      throw new Error(error.message);
+    }
   }
 
   // ==================== HELPERS DE MEMBRO & REALTIME ====================

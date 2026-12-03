@@ -9,6 +9,7 @@ import {
   BoardConnection,
   CodexEntry,
   OffGameMessage,
+  CampaignNpc,
 } from '@/types/game';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
 
@@ -488,6 +489,38 @@ export class ApiRepository implements IChronicleRepository {
       }
     );
   }
+
+  // Escudo do Mestre (Stubs)
+  async getNpcs(_campaignId: string): Promise<CampaignNpc[]> {
+    return [];
+  }
+
+  async createNpc(npc: Omit<CampaignNpc, 'id' | 'createdAt'>): Promise<CampaignNpc> {
+    return {
+      ...npc,
+      id: 'npc-' + Math.random().toString(36).substring(2, 9),
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async updateNpc(id: string, updates: Partial<CampaignNpc>): Promise<CampaignNpc> {
+    return {
+      id,
+      campaignId: updates.campaignId || '',
+      name: updates.name || '',
+      titleRole: updates.titleRole || '',
+      appearance: updates.appearance || '',
+      hiddenGoal: updates.hiddenGoal || '',
+      status: updates.status || 'active',
+      ...updates,
+    };
+  }
+
+  async getGmNotes(_campaignId: string): Promise<string> {
+    return '';
+  }
+
+  async saveGmNotes(_campaignId: string, _notes: string): Promise<void> {}
 
   // Utilitário de demonstração
   async resetDemoData(): Promise<void> {

@@ -9,6 +9,7 @@ import {
   BoardConnection,
   CodexEntry,
   OffGameMessage,
+  CampaignNpc,
 } from '@/types/game';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
 import { createInitialSeedData } from './seedData';
@@ -26,6 +27,8 @@ interface StoredData {
   boardConnections: Record<string, BoardConnection[]>; // keyed by campaignId
   codexEntries: Record<string, CodexEntry[]>; // keyed by campaignId
   offGameMessages: Record<string, OffGameMessage[]>; // keyed by campaignId
+  npcs?: Record<string, CampaignNpc[]>; // keyed by campaignId
+  gmNotes?: Record<string, string>; // keyed by campaignId
 }
 
 export class LocalStorageRepository implements IChronicleRepository {
@@ -511,6 +514,85 @@ export class LocalStorageRepository implements IChronicleRepository {
         return;
       }
     }
+  }
+
+  // Escudo do Mestre: NPCs e Rascunho Privado
+  async getNpcs(campaignId: string): Promise<CampaignNpc[]> {
+    const store = this.getStore();
+    if (!store.npcs) {
+      store.npcs = {
+        [campaignId]:
+          campaignId === 'demo-1808-travessia'
+            ? [
+                {
+                  id: 'npc-vandelli',
+                  campaignId,
+                  name: 'Dr. Eusébio Vandelli',
+                  titleRole: 'Naturalista e Emissário Disfarçado',
+                  appearance: 'Óculos redondos de latão, casaca verde-garrafa e estojo de bronze.',
+                  hiddenGoal: 'Entregar o caixote nº 9 ao agente britânico no desembarque.',
+                  status: 'active',
+                  createdAt: new Date().toISOString(),
+                },
+                {
+                  id: 'npc-diogo',
+                  campaignId,
+                  name: 'Mestre Diogo',
+                  titleRole: 'Contramestre da Nau Príncipe Real',
+                  appearance: 'Capa ensopada de breu, cicatriz no queixo e lanterna de óleo na cintura.',
+                  hiddenGoal: 'Evitar que os fidalgos descubram o desvio das pipas de água doce.',
+                  status: 'active',
+                  createdAt: new Date().toISOString(),
+                },
+              ]
+            : [],
+      };
+      this.saveStore(store);
+    }
+    return store.npcs[campaignId] || [];
+  }
+
+  async createNpc(npc: Omit<CampaignNpc, 'id' | 'createdAt'>): Promise<CampaignNpc> {
+    const store = this.getStore();
+    if (!store.npcs) store.npcs = {};
+    const newNpc: CampaignNpc = {
+      ...npc,
+      id: 'npc-' + Math.random().toString(36).substring(2, 9),
+      createdAt: new Date().toISOString(),
+    };
+    const list = store.npcs[npc.campaignId] || [];
+    store.npcs[npc.campaignId] = [newNpc, ...list];
+    this.saveStore(store);
+    return newNpc;
+  }
+
+  async updateNpc(id: string, updates: Partial<CampaignNpc>): Promise<CampaignNpc> {
+    const store = this.getStore();
+    if (!store.npcs) store.npcs = {};
+    for (const [campId, list] of Object.entries(store.npcs)) {
+      const idx = list.findIndex((n) => n.id === id);
+      if (idx !== -1) {
+        const updated = { ...list[idx], ...updates };
+        const nextList = [...list];
+        nextList[idx] = updated;
+        store.npcs[campId] = nextList;
+        this.saveStore(store);
+        return updated;
+      }
+    }
+    throw new Error('NPC não encontrado: ' + id);
+  }
+
+  async getGmNotes(campaignId: string): Promise<string> {
+    const store = this.getStore();
+    return store.gmNotes?.[campaignId] || '';
+  }
+
+  async saveGmNotes(campaignId: string, notes: string): Promise<void> {
+    const store = this.getStore();
+    if (!store.gmNotes) store.gmNotes = {};
+    store.gmNotes[campaignId] = notes;
+    this.saveStore(store);
   }
 
   // Resetar Dados Demo

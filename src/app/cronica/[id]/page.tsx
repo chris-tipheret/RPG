@@ -16,6 +16,7 @@ import {
   ActiveUserSession,
   DiceRoll3d6,
   RollRequestData,
+  CampaignNpc,
 } from '@/types/game';
 import { getChronicleRepository, isSupabaseConfigured, SupabaseRepository } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
@@ -61,6 +62,8 @@ export default function ChronicleRoomPage() {
   const [boardConnections, setBoardConnections] = useState<BoardConnection[]>([]);
   const [codexEntries, setCodexEntries] = useState<CodexEntry[]>([]);
   const [offGameMessages, setOffGameMessages] = useState<OffGameMessage[]>([]);
+  const [npcs, setNpcs] = useState<CampaignNpc[]>([]);
+  const [gmNotes, setGmNotes] = useState<string>('');
 
   // Navegação e Controle de Telas
   const [currentTab, setCurrentTab] = useState<MainTabType>('cena');
@@ -223,6 +226,22 @@ export default function ChronicleRoomPage() {
       loadAllData();
     }
   }, [campaignId]);
+
+  // Carregar dados do Escudo do Mestre apenas quando for GM
+  useEffect(() => {
+    if (campaignId && activeSession.role === 'gm') {
+      Promise.all([
+        repo.getNpcs(campaignId).catch(() => []),
+        repo.getGmNotes(campaignId).catch(() => ''),
+      ]).then(([loadedNpcs, loadedNotes]) => {
+        setNpcs(loadedNpcs);
+        setGmNotes(loadedNotes);
+      });
+    } else {
+      setNpcs([]);
+      setGmNotes('');
+    }
+  }, [campaignId, activeSession.role]);
 
   // Sincronização em Tempo Real: Supabase Realtime em Produção | Polling leve em Modo Demo
   useEffect(() => {
@@ -694,6 +713,55 @@ export default function ChronicleRoomPage() {
     await loadAllData();
   };
 
+  // Escudo do Mestre: NPCs & Rascunho Privado
+  const handleCreateNpc = async (npc: Omit<CampaignNpc, 'id' | 'createdAt'>) => {
+    try {
+      const created = await repo.createNpc(npc);
+      setNpcs((prev) => [created, ...prev]);
+      showToast(`NPC "${created.name}" adicionado ao Escudo.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao criar NPC.', 'error');
+      throw err;
+    }
+  };
+
+  const handleUpdateNpc = async (id: string, updates: Partial<CampaignNpc>) => {
+    try {
+      const updated = await repo.updateNpc(id, updates);
+      setNpcs((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+      showToast('NPC atualizado.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao atualizar NPC.', 'error');
+      throw err;
+    }
+  };
+
+  const handleIntroduceNpc = async (npc: CampaignNpc) => {
+    if (!chapter) return;
+    const rolePart = npc.titleRole ? `, ${npc.titleRole}` : '';
+    const lookPart = npc.appearance ? ` — ${npc.appearance}` : '';
+    try {
+      const entry = await repo.createSceneEntry({
+        chapterId: chapter.id,
+        subSceneId: selectedSubSceneId !== 'all' ? selectedSubSceneId : undefined,
+        authorRole: 'gm',
+        authorId: activeSession.playerId,
+        authorName: activeSession.playerName,
+        type: 'narrative',
+        textContent: `Entra em cena ${npc.name}${rolePart}${lookPart}`,
+      });
+      setSceneEntries((prev) => [...prev, entry]);
+      showToast(`${npc.name} apresentado na cena!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao apresentar NPC.', 'error');
+    }
+  };
+
+  const handleSaveGmNotes = async (notes: string) => {
+    setGmNotes(notes);
+    await repo.saveGmNotes(campaignId, notes);
+  };
+
   const handleSignOut = async () => {
     if (isSupabaseConfigured()) {
       const supabase = getBrowserSupabaseClient();
@@ -1158,6 +1226,12 @@ export default function ChronicleRoomPage() {
         onOpenRollRequest={() => setShowRollRequestModal(true)}
         onCopyWhatsAppAlert={handleCopyWhatsAppAlert}
         onCloseAndOpenNextChapter={handleCloseAndOpenNextChapter}
+        npcs={npcs}
+        onCreateNpc={handleCreateNpc}
+        onUpdateNpc={handleUpdateNpc}
+        onIntroduceNpc={handleIntroduceNpc}
+        initialGmNotes={gmNotes}
+        onSaveGmNotes={handleSaveGmNotes}
       />
 
       {/* Diário da Crônica (Arquivo de Capítulos Encerrados) */}
