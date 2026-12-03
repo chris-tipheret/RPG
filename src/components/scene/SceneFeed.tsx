@@ -31,6 +31,7 @@ interface SceneFeedProps {
   currentUserRole: RoleType;
   openingNarrative?: string;
   chapterTitle?: string;
+  activeSubSceneName?: string;
   onRespondRollRequest?: (entry: SceneEntry) => void;
   onEditEntry?: (entryId: string, newText: string) => Promise<void>;
   onDeleteEntry?: (entryId: string) => Promise<void>;
@@ -44,6 +45,7 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
   currentUserRole,
   openingNarrative,
   chapterTitle,
+  activeSubSceneName,
   onRespondRollRequest,
   onEditEntry,
   onDeleteEntry,
@@ -107,6 +109,22 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {entries.length === 0 && (
+        <div className="bg-obsidian-900/80 border border-obsidian-700 rounded-2xl p-6 text-center space-y-2">
+          <Dices className="w-7 h-7 text-gold-500/70 mx-auto" />
+          <p className="font-serif font-bold text-sm text-parchment-100">
+            {activeSubSceneName
+              ? `Nenhum registro em "${activeSubSceneName}" ainda`
+              : 'Nenhum turno publicado nesta cena ainda'}
+          </p>
+          <p className="text-xs text-parchment-300/75 max-w-md mx-auto">
+            {activeSubSceneName
+              ? 'Escreva a primeira ação desta frente usando o compositor acima ou retorne para o convés principal.'
+              : 'Use o compositor acima para descrever o que seu personagem faz, enviar um áudio curto ou rolar dados 3d6.'}
+          </p>
         </div>
       )}
 
@@ -443,12 +461,14 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
                   </button>
                 </div>
               </div>
-            ) : (
+            ) : entry.type === 'dice_roll' &&
+              entry.diceRoll &&
+              entry.textContent.trim() === `Rolagem de 3d6: "${entry.diceRoll.intent}"` ? null : (
               <div
                 className={`text-xs sm:text-sm leading-relaxed ${
                   isGM
                     ? 'font-serif text-parchment-100 italic bg-obsidian-900/40 p-3 rounded-xl border border-gold-900/40'
-                    : 'text-parchment-200 font-sans'
+                    : 'text-parchment-200 font-sans whitespace-pre-wrap'
                 }`}
               >
                 {entry.textContent}

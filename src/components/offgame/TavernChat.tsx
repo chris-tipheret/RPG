@@ -26,6 +26,7 @@ export const TavernChat: React.FC<TavernChatProps> = ({
 }) => {
   const [text, setText] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [showAudioRecorder, setShowAudioRecorder] = useState(false);
   const [audioAttachment, setAudioAttachment] = useState<{
     url: string;
@@ -39,6 +40,7 @@ export const TavernChat: React.FC<TavernChatProps> = ({
     if (!text.trim() && !audioAttachment) return;
 
     setIsSending(true);
+    setSendError(null);
     try {
       await onSendMessage(
         text.trim() || (audioAttachment ? '🎙️ Mensagem de voz na taverna' : ''),
@@ -46,6 +48,10 @@ export const TavernChat: React.FC<TavernChatProps> = ({
       );
       setText('');
       setAudioAttachment(null);
+    } catch (err) {
+      setSendError(
+        err instanceof Error ? err.message : 'Não foi possível enviar a mensagem na taverna.'
+      );
     } finally {
       setIsSending(false);
     }
@@ -87,7 +93,10 @@ export const TavernChat: React.FC<TavernChatProps> = ({
           </div>
         ) : (
           messages.map((msg) => {
-            const isMe = msg.authorName.includes(activeSession.playerName);
+            const isMe =
+              Boolean(activeSession.characterName && msg.authorName === activeSession.characterName) ||
+              msg.authorName === activeSession.playerName ||
+              msg.authorName.startsWith(`${activeSession.playerName} (`);
 
             return (
               <div
@@ -179,6 +188,12 @@ export const TavernChat: React.FC<TavernChatProps> = ({
             </button>
           </div>
           <AudioPlayer src={audioAttachment.url} durationSec={audioAttachment.duration} compact />
+        </div>
+      )}
+
+      {sendError && (
+        <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl px-3 py-2 text-xs text-red-200">
+          {sendError}
         </div>
       )}
 

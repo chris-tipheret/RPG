@@ -21,6 +21,7 @@ import {
   Copy,
   Check,
   Share2,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function LobbyPage() {
@@ -51,6 +52,7 @@ export default function LobbyPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(supabaseEnabled);
   const [myCampaigns, setMyCampaigns] = useState<Campaign[]>([]);
   const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(false);
   const [campaignsError, setCampaignsError] = useState('');
@@ -73,6 +75,7 @@ export default function LobbyPage() {
 
   useEffect(() => {
     if (!supabaseEnabled) {
+      setIsCheckingAuth(false);
       loadMyCampaigns();
       return;
     }
@@ -80,6 +83,7 @@ export default function LobbyPage() {
     supabase.auth.getSession().then(({ data }) => {
       const email = data.session?.user?.email || null;
       setUserEmail(email);
+      setIsCheckingAuth(false);
       if (email) {
         const pendingInvite = consumePostLoginRedirect();
         if (pendingInvite) {
@@ -90,10 +94,13 @@ export default function LobbyPage() {
       } else {
         setMyCampaigns([]);
       }
+    }).catch(() => {
+      setIsCheckingAuth(false);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const email = session?.user?.email || null;
       setUserEmail(email);
+      setIsCheckingAuth(false);
       if (email) {
         loadMyCampaigns();
       } else {
@@ -223,7 +230,9 @@ export default function LobbyPage() {
 
         <div className="flex items-center gap-2">
           {supabaseEnabled &&
-            (userEmail ? (
+            (isCheckingAuth ? (
+              <div className="w-28 h-8 rounded-full bg-obsidian-900 border border-obsidian-800 animate-pulse" />
+            ) : userEmail ? (
               <div className="flex items-center gap-2 bg-obsidian-900 border border-emerald-600/40 px-3 py-1.5 rounded-full text-xs">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 <span className="text-parchment-200 max-w-[130px] truncate font-sans">
@@ -271,7 +280,15 @@ export default function LobbyPage() {
         </div>
 
         {/* Minhas Crônicas (Mesas Criadas ou Participantes) */}
-        {(!supabaseEnabled || userEmail) && (
+        {supabaseEnabled && isCheckingAuth ? (
+          <section className="bg-obsidian-900/90 border border-obsidian-800 rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="w-40 h-5 bg-obsidian-800 rounded animate-pulse" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="h-28 rounded-2xl bg-obsidian-850 border border-obsidian-800 animate-pulse" />
+              <div className="h-28 rounded-2xl bg-obsidian-850 border border-obsidian-800 animate-pulse" />
+            </div>
+          </section>
+        ) : (!supabaseEnabled || userEmail) ? (
           <section className="bg-obsidian-900/90 border border-gold-600/40 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between gap-2 border-b border-obsidian-800 pb-3">
               <div className="flex items-center gap-2">
@@ -280,9 +297,20 @@ export default function LobbyPage() {
                   Minhas Crônicas
                 </h2>
               </div>
-              <span className="text-[11px] font-mono text-gold-400/80">
-                {myCampaigns.length} {myCampaigns.length === 1 ? 'mesa' : 'mesas'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono text-gold-400/80">
+                  {myCampaigns.length} {myCampaigns.length === 1 ? 'mesa' : 'mesas'}
+                </span>
+                <button
+                  type="button"
+                  onClick={loadMyCampaigns}
+                  disabled={isLoadingCampaigns}
+                  title="Atualizar lista de crônicas"
+                  className="p-1.5 rounded-lg bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 text-parchment-300 hover:text-gold-300 transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingCampaigns ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
             {campaignsError && (
@@ -366,6 +394,24 @@ export default function LobbyPage() {
                 })}
               </div>
             )}
+          </section>
+        ) : (
+          <section className="bg-obsidian-900/90 border border-obsidian-700 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
+            <div className="space-y-1 text-center sm:text-left">
+              <div className="flex items-center justify-center sm:justify-start gap-2 text-gold-400 font-serif font-bold text-sm">
+                <Scroll className="w-4 h-4" />
+                <span>Minhas Crônicas & Mesas Ativas</span>
+              </div>
+              <p className="text-xs text-parchment-300/80">
+                Entre com seu e-mail para acessar as campanhas em que você participa ou criar uma mesa como Mestre.
+              </p>
+            </div>
+            <Link
+              href="/login"
+              className="shrink-0 px-5 py-2.5 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl shadow-gold-glow transition-all"
+            >
+              Entrar na Minha Conta
+            </Link>
           </section>
         )}
 
@@ -479,7 +525,7 @@ export default function LobbyPage() {
               }}
               className="w-full py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-parchment-200 text-xs font-serif font-bold rounded-xl transition-colors"
             >
-              Forjar Nova Campanha
+              {supabaseEnabled && !userEmail ? 'Entrar para Forjar Campanha' : 'Forjar Nova Campanha'}
             </button>
           </div>
         </div>

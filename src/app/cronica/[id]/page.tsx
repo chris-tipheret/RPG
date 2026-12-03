@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Campaign,
@@ -87,6 +87,13 @@ export default function ChronicleRoomPage() {
   const [showCharacterWizard, setShowCharacterWizard] = useState(false);
   const [showCreateClueModal, setShowCreateClueModal] = useState(false);
   const [showRoleOnboarding, setShowRoleOnboarding] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<'live' | 'syncing' | 'offline'>('live');
+  const isAnyModalOpenRef = useRef(false);
+  const pendingRealtimeSyncRef = useRef(false);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const appendSceneEntryUnique = (list: SceneEntry[], entry: SceneEntry) =>
+    list.some((item) => item.id === entry.id) ? list : [...list, entry];
 
   // Sessão Ativa de Usuário
   const [activeSession, setActiveSession] = useState<ActiveUserSession>({
@@ -244,52 +251,102 @@ export default function ChronicleRoomPage() {
     }
   }, [campaignId, activeSession.role]);
 
-  // Sincronização em Tempo Real: Supabase Realtime em Produção | Polling leve em Modo Demo
+  const refreshSnapshot = useCallback(async (force = false) => {
+    if (!campaignId) return;
+    if (!force && isAnyModalOpenRef.current) {
+      pendingRealtimeSyncRef.current = true;
+      return;
+    }
+
+    setSyncStatus('syncing');
+    try {
+      const snap = await repo.getSnapshot(campaignId);
+      if (snap) {
+        setCampaign(snap.campaign);
+        if (snap.chapter) setChapter(snap.chapter);
+        setSubScenes(snap.subScenes || []);
+        setCharacters(snap.characters);
+        setSceneEntries(snap.sceneEntries);
+        setClues(snap.clues);
+        setStickyNotes(snap.stickyNotes);
+        setBoardConnections(snap.boardConnections);
+        setCodexEntries(snap.codexEntries);
+        setOffGameMessages(snap.offGameMessages);
+        pendingRealtimeSyncRef.current = false;
+      }
+      setSyncStatus('live');
+    } catch {
+      setSyncStatus('offline');
+    }
+  }, [campaignId, repo]);
+
+  useEffect(() => {
+    const anyModalOpen =
+      showGMPanel || showCharacterWizard || showCreateClueModal || showDiceModal;
+    isAnyModalOpenRef.current = anyModalOpen;
+    if (!anyModalOpen && pendingRealtimeSyncRef.current) {
+      pendingRealtimeSyncRef.current = false;
+      refreshSnapshot(true);
+    }
+  }, [showGMPanel, showCharacterWizard, showCreateClueModal, showDiceModal, refreshSnapshot]);
+
+  // Sincronização em Tempo Real: Supabase Realtime com debounce + catch-up ao voltar à aba
   useEffect(() => {
     if (!campaignId) return;
 
-    const refreshSnapshot = async () => {
-      if (showGMPanel || showCharacterWizard || showCreateClueModal || showDiceModal) {
-        return;
+    const scheduleRealtimeSync = () => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
       }
-      try {
-        const snap = await repo.getSnapshot(campaignId);
-        if (snap) {
-          setCampaign(snap.campaign);
-          if (snap.chapter) setChapter(snap.chapter);
-          setSubScenes(snap.subScenes || []);
-          setCharacters(snap.characters);
-          setSceneEntries(snap.sceneEntries);
-          setClues(snap.clues);
-          setStickyNotes(snap.stickyNotes);
-          setBoardConnections(snap.boardConnections);
-          setCodexEntries(snap.codexEntries);
-          setOffGameMessages(snap.offGameMessages);
-        }
-      } catch {
-        // Silêncio em oscilação momentânea de conexão
+      syncTimerRef.current = setTimeout(() => {
+        refreshSnapshot(false);
+      }, 320);
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        refreshSnapshot(false);
       }
     };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
 
     if (isSupabaseConfigured()) {
       const supaRepo = repo as SupabaseRepository;
       const unsubscribe = supaRepo.subscribeToChronicle(
         campaignId,
         chapter?.id,
-        refreshSnapshot
+        scheduleRealtimeSync
       );
-      return unsubscribe;
+      return () => {
+        if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('focus', handleVisibilityOrFocus);
+          document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+        }
+        unsubscribe();
+      };
     }
 
     const syncInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
       }
-      refreshSnapshot();
-    }, 3000);
+      refreshSnapshot(false);
+    }, 3500);
 
-    return () => clearInterval(syncInterval);
-  }, [campaignId, chapter?.id, showGMPanel, showCharacterWizard, showCreateClueModal, showDiceModal]);
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
+      clearInterval(syncInterval);
+    };
+  }, [campaignId, chapter?.id, refreshSnapshot, repo]);
 
   // Personagem ativo baseado na sessão atual
   const activeCharacter = characters.find((c) => c.id === activeSession.characterId);
@@ -325,54 +382,58 @@ export default function ChronicleRoomPage() {
       recipientIds: payload.recipientIds,
     });
 
-    setSceneEntries((prev) => [...prev, newEntry]);
+    setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
   };
 
   // Confirmar Rolagem 3d6 e postar no feed (descontando Fôlego gasto e resolvendo pedido do Mestre se houver)
   const handleConfirmDiceRoll = async (roll: DiceRoll3d6, totalBreathSpent = 0) => {
     if (!chapter) return;
 
-    const newEntry = await repo.createSceneEntry({
-      chapterId: chapter.id,
-      subSceneId: selectedSubSceneId !== 'all' ? selectedSubSceneId : undefined,
-      authorRole: activeSession.role,
-      authorId: activeSession.playerId,
-      authorName: activeSession.playerName,
-      characterName: activeSession.characterName,
-      type: 'dice_roll',
-      textContent: `Rolagem de 3d6: "${roll.intent}"`,
-      diceRoll: roll,
-    });
-
-    setSceneEntries((prev) => [...prev, newEntry]);
-
-    if (dicePrefill?.requestEntryId) {
-      const targetReqEntry = sceneEntries.find(
-        (e) => e.id === dicePrefill.requestEntryId
-      );
-      if (targetReqEntry?.rollRequest) {
-        const updatedReqEntry = await repo.updateSceneEntry(targetReqEntry.id, {
-          rollRequest: {
-            ...targetReqEntry.rollRequest,
-            status: 'resolved',
-            resolvedEntryId: newEntry.id,
-            resolvedTotal: roll.total,
-            resolvedTier: roll.tier,
-          },
-        });
-        setSceneEntries((prev) =>
-          prev.map((e) => (e.id === updatedReqEntry.id ? updatedReqEntry : e))
-        );
-      }
-      setDicePrefill(null);
-    }
-
-    if (activeCharacter && totalBreathSpent > 0) {
-      const nextBreath = Math.max(0, (activeCharacter.breathCurrent ?? 3) - totalBreathSpent);
-      const updatedChar = await repo.updateCharacter(activeCharacter.id, {
-        breathCurrent: nextBreath,
+    try {
+      const newEntry = await repo.createSceneEntry({
+        chapterId: chapter.id,
+        subSceneId: selectedSubSceneId !== 'all' ? selectedSubSceneId : undefined,
+        authorRole: activeSession.role,
+        authorId: activeSession.playerId,
+        authorName: activeSession.playerName,
+        characterName: activeSession.characterName,
+        type: 'dice_roll',
+        textContent: `Rolagem de 3d6: "${roll.intent}"`,
+        diceRoll: roll,
       });
-      setCharacters((prev) => prev.map((c) => (c.id === updatedChar.id ? updatedChar : c)));
+
+      setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
+
+      if (dicePrefill?.requestEntryId) {
+        const targetReqEntry = sceneEntries.find(
+          (e) => e.id === dicePrefill.requestEntryId
+        );
+        if (targetReqEntry?.rollRequest) {
+          const updatedReqEntry = await repo.updateSceneEntry(targetReqEntry.id, {
+            rollRequest: {
+              ...targetReqEntry.rollRequest,
+              status: 'resolved',
+              resolvedEntryId: newEntry.id,
+              resolvedTotal: roll.total,
+              resolvedTier: roll.tier,
+            },
+          });
+          setSceneEntries((prev) =>
+            prev.map((e) => (e.id === updatedReqEntry.id ? updatedReqEntry : e))
+          );
+        }
+        setDicePrefill(null);
+      }
+
+      if (activeCharacter && totalBreathSpent > 0) {
+        const nextBreath = Math.max(0, (activeCharacter.breathCurrent ?? 3) - totalBreathSpent);
+        const updatedChar = await repo.updateCharacter(activeCharacter.id, {
+          breathCurrent: nextBreath,
+        });
+        setCharacters((prev) => prev.map((c) => (c.id === updatedChar.id ? updatedChar : c)));
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao publicar rolagem 3d6.', 'error');
     }
   };
 
@@ -543,8 +604,12 @@ export default function ChronicleRoomPage() {
 
   // Atualizar ficha do personagem (Fôlego, Condições, Qualidades/Defeitos)
   const handleUpdateCharacter = async (characterId: string, updates: Partial<Character>) => {
-    const updated = await repo.updateCharacter(characterId, updates);
-    setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    try {
+      const updated = await repo.updateCharacter(characterId, updates);
+      setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao atualizar ficha.', 'error');
+    }
   };
 
   // Publicar aviso na cena quando um Defeito é acionado (+1 Fôlego)
@@ -845,6 +910,8 @@ export default function ChronicleRoomPage() {
         onResetDemo={handleResetDemo}
         userEmail={userEmail}
         onSignOut={handleSignOut}
+        syncStatus={syncStatus}
+        onManualSync={() => refreshSnapshot(true)}
       />
 
       {/* Relógio do Mundo com Alertas e Pausa */}
@@ -990,6 +1057,7 @@ export default function ChronicleRoomPage() {
                 currentUserRole={activeSession.role}
                 openingNarrative={chapter.openingNarrative}
                 chapterTitle={chapter.title}
+                activeSubSceneName={activeSubScene?.name}
                 onRespondRollRequest={(entry) => {
                   if (!entry.rollRequest) return;
                   setDicePrefill({
@@ -1052,14 +1120,38 @@ export default function ChronicleRoomPage() {
                 onTriggerFlaw={handleTriggerFlaw}
               />
             ) : (
-              <div className="bg-obsidian-900 border border-obsidian-750 p-6 rounded-2xl text-center space-y-2">
+              <div className="bg-obsidian-900 border border-obsidian-750 p-6 rounded-2xl text-center space-y-3">
                 <Users className="w-8 h-8 text-gold-500 mx-auto" />
                 <h3 className="font-serif text-base font-bold text-parchment-100">
-                  Você está navegando como Mestre (Narrador)
+                  {activeSession.role === 'gm'
+                    ? 'Você está no papel de Mestre (Narrador)'
+                    : 'Você ainda não possui ficha nesta crônica'}
                 </h3>
-                <p className="text-xs text-parchment-300 max-w-md mx-auto">
-                  Utilize o Role Switcher no topo para assumir a visão de Mateus Ferraz ou Helena Vasconcelos, ou crie uma nova ficha para seu próprio personagem.
+                <p className="text-xs text-parchment-300 max-w-md mx-auto leading-relaxed">
+                  {activeSession.role === 'gm'
+                    ? isSupabaseConfigured()
+                      ? 'Gerencie NPCs, pistas secretas e o andamento do capítulo no Escudo do Mestre, ou crie uma ficha se quiser atuar como personagem.'
+                      : 'Utilize o seletor de papéis no topo para assumir a visão de um personagem da mesa demo ou crie uma nova ficha.'
+                    : 'Crie sua ficha histórica em 5 passos rápidos para participar das rolagens 3d6 e receber pistas no seu bolso.'}
                 </p>
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {activeSession.role === 'gm' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowGMPanel(true)}
+                      className="px-4 py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-500/50 text-gold-300 font-serif font-bold text-xs rounded-xl transition-colors"
+                    >
+                      Abrir Escudo do Mestre
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowCharacterWizard(true)}
+                    className="px-4 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl transition-colors shadow-gold-glow"
+                  >
+                    Criar Minha Ficha
+                  </button>
+                </div>
               </div>
             )}
 

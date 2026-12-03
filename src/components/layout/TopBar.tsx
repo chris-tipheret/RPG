@@ -1,12 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { ActiveUserSession, AtmosphereType, RoleType } from '@/types/game';
-import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
+import React, { useState } from 'react';
+import { ActiveUserSession, AtmosphereType } from '@/types/game';
 import { AudioMixerPopover } from './AudioMixerPopover';
 import {
-  Volume2,
-  VolumeX,
   ShieldAlert,
   UserCheck,
   RotateCcw,
@@ -16,6 +13,7 @@ import {
   Check,
   Music,
   LogOut,
+  RefreshCw,
 } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 
@@ -32,6 +30,8 @@ interface TopBarProps {
   onResetDemo: () => void;
   userEmail?: string | null;
   onSignOut?: () => void;
+  syncStatus?: 'live' | 'syncing' | 'offline';
+  onManualSync?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -42,20 +42,17 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRoleChange,
   availableCharacters,
   onOpenGMPanel,
-  currentAtmosphere,
   onResetDemo,
   userEmail,
   onSignOut,
+  syncStatus = 'live',
+  onManualSync,
 }) => {
   const isDemoMode = !isSupabaseConfigured();
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [volume, setVolume] = useState(35);
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showAudioMixer, setShowAudioMixer] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-
-  const engine = getAtmosphereEngine();
 
   const handleCopyLink = () => {
     if (typeof window !== 'undefined') {
@@ -67,31 +64,6 @@ export const TopBar: React.FC<TopBarProps> = ({
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     }
-  };
-
-  const handleToggleAudio = () => {
-    if (!isPlayingAudio) {
-      engine.play(currentAtmosphere);
-      setIsPlayingAudio(true);
-    } else {
-      engine.stop();
-      setIsPlayingAudio(false);
-    }
-  };
-
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = Number(e.target.value);
-    setVolume(val);
-    engine.setVolume(val / 100);
-  };
-
-  // Nomes amigáveis para as atmosferas
-  const atmosphereLabels: Record<AtmosphereType, string> = {
-    mar_caravela: 'Ondas do Atlântico',
-    chuva_lisboa: 'Chuva no Tejo',
-    salao_corte: 'Salão da Nobreza',
-    porto_noite: 'Porto na Penumbra',
-    silencio: 'Silêncio Noturno',
   };
 
   const sealBadge = (() => {
@@ -128,11 +100,42 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Lado Direito: Role Switcher + Clima + Painel do Mestre */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {/* Indicador de Sincronização em Tempo Real (5+ Jogadores) */}
-          <div className="hidden xl:flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 bg-emerald-950/70 border border-emerald-600/40 px-2 py-1 rounded-lg shadow-sm select-none">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Ao Vivo • Sincronizado</span>
-          </div>
+          {/* Indicador de Sincronização em Tempo Real */}
+          <button
+            type="button"
+            onClick={onManualSync}
+            title={
+              syncStatus === 'offline'
+                ? 'Conexão instável — toque para tentar sincronizar novamente'
+                : syncStatus === 'syncing'
+                ? 'Sincronizando registros da mesa...'
+                : 'Sincronizado em tempo real — toque para atualizar agora'
+            }
+            className={`flex items-center gap-1.5 text-[10px] font-mono px-2 py-1 rounded-lg border shadow-sm transition-colors ${
+              syncStatus === 'offline'
+                ? 'text-red-200 bg-crimson-950/80 border-crimson-600/60'
+                : syncStatus === 'syncing'
+                ? 'text-gold-300 bg-obsidian-800 border-gold-500/50'
+                : 'text-emerald-400 bg-emerald-950/70 border-emerald-600/40 hover:border-emerald-400'
+            }`}
+          >
+            {syncStatus === 'syncing' ? (
+              <RefreshCw className="w-2.5 h-2.5 animate-spin text-gold-400" />
+            ) : (
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  syncStatus === 'offline' ? 'bg-red-400' : 'bg-emerald-400 animate-pulse'
+                }`}
+              />
+            )}
+            <span className="hidden xl:inline">
+              {syncStatus === 'offline'
+                ? 'Sem conexão'
+                : syncStatus === 'syncing'
+                ? 'Sincronizando...'
+                : 'Ao Vivo'}
+            </span>
+          </button>
 
           {/* Botão Copiar Link para Amigos */}
           <button
