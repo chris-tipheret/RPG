@@ -30,6 +30,7 @@ interface TopBarProps {
   currentAtmosphere: AtmosphereType;
   onAtmosphereChange?: (atm: AtmosphereType) => void;
   onResetDemo: () => void;
+  userEmail?: string | null;
   onSignOut?: () => void;
 }
 
@@ -43,6 +44,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenGMPanel,
   currentAtmosphere,
   onResetDemo,
+  userEmail,
   onSignOut,
 }) => {
   const isDemoMode = !isSupabaseConfigured();
@@ -272,25 +274,34 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           ) : (
             <div className="flex items-center gap-1.5">
-              <div className="flex items-center gap-1.5 bg-obsidian-800 border border-obsidian-650 text-parchment-200 px-2.5 py-1.5 rounded-lg text-xs">
-                <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <div
+                className="flex items-center gap-1.5 bg-obsidian-800 border border-obsidian-650 text-parchment-200 px-2.5 py-1.5 rounded-lg text-xs"
+                title={userEmail ? `Logado como ${userEmail}` : undefined}
+              >
+                <UserCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <div className="text-left flex flex-col items-start leading-tight">
                   <span className="text-[10px] text-gold-400 uppercase tracking-wider font-semibold">
                     {activeSession.role === 'gm' ? 'Narrador' : 'Jogador'}
                   </span>
-                  <span className="max-w-[85px] sm:max-w-[130px] truncate text-parchment-100 font-serif">
+                  <span className="max-w-[90px] sm:max-w-[140px] truncate text-parchment-100 font-serif">
                     {activeSession.characterName || activeSession.playerName}
                   </span>
+                  {userEmail && (
+                    <span className="hidden lg:block max-w-[140px] truncate text-[9px] text-parchment-300/60">
+                      {userEmail}
+                    </span>
+                  )}
                 </div>
               </div>
               {onSignOut && (
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="p-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-650 text-parchment-300 hover:text-crimson-400 rounded-lg transition-colors"
+                  className="p-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-650 text-parchment-300 hover:text-crimson-400 rounded-lg transition-colors flex items-center gap-1 text-xs"
                   title="Sair da conta"
                 >
                   <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Sair</span>
                 </button>
               )}
             </div>

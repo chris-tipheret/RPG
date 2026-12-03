@@ -71,6 +71,7 @@ export default function ChronicleRoomPage() {
   const [showDiaryModal, setShowDiaryModal] = useState(false);
   const [whatsappToast, setWhatsappToast] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [showCharacterWizard, setShowCharacterWizard] = useState(false);
   const [showCreateClueModal, setShowCreateClueModal] = useState(false);
   const [showRoleOnboarding, setShowRoleOnboarding] = useState(false);
@@ -124,6 +125,7 @@ export default function ChronicleRoomPage() {
           router.replace(`/login?next=${encodeURIComponent(`/cronica/${campaignId}`)}`);
           return;
         }
+        setUserEmail(user.email || null);
 
         const supaRepo = repo as SupabaseRepository;
         const [membership, chars, camp] = await Promise.all([
@@ -690,6 +692,7 @@ export default function ChronicleRoomPage() {
         onOpenGMPanel={() => setShowGMPanel(true)}
         currentAtmosphere={chapter.atmosphere}
         onResetDemo={handleResetDemo}
+        userEmail={userEmail}
         onSignOut={handleSignOut}
       />
 

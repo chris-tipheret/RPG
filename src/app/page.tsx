@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { DEMO_CAMPAIGN_ID } from '@/lib/repository/seedData';
 import { getRepository, isSupabaseConfigured } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
+import { consumePostLoginRedirect } from '@/lib/supabase/authHelpers';
 import Link from 'next/link';
 import {
   Compass,
@@ -54,7 +55,14 @@ export default function LobbyPage() {
     if (!supabaseEnabled) return;
     const supabase = getBrowserSupabaseClient();
     supabase.auth.getSession().then(({ data }) => {
-      setUserEmail(data.session?.user?.email || null);
+      const email = data.session?.user?.email || null;
+      setUserEmail(email);
+      if (email) {
+        const pendingInvite = consumePostLoginRedirect();
+        if (pendingInvite) {
+          router.replace(pendingInvite);
+        }
+      }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUserEmail(session?.user?.email || null);

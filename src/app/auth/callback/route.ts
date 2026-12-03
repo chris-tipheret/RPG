@@ -9,15 +9,20 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
   const tokenHash = searchParams.get('token_hash');
   const type = searchParams.get('type') as EmailOtpType | null;
-  const next = searchParams.get('next') || '/';
-  const safeNext = next.startsWith('/') ? next : '/';
+  const cookieStore = cookies();
+
+  const rawNext =
+    searchParams.get('next') || cookieStore.get('dossie_next')?.value || '/';
+  const decodedNext = decodeURIComponent(rawNext);
+  const safeNext = decodedNext.startsWith('/') ? decodedNext : '/';
 
   if (!isSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}${safeNext}`);
   }
 
   const response = NextResponse.redirect(`${origin}${safeNext}`);
-  const cookieStore = cookies();
+  // Limpa cookie temporário de redirecionamento pós-login
+  response.cookies.set({ name: 'dossie_next', value: '', path: '/', maxAge: 0 });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -68,7 +73,7 @@ export async function GET(request: Request) {
 
   return NextResponse.redirect(
     `${origin}/login?error=auth_callback_failed&error_description=${encodeURIComponent(
-      'Link de autenticação inválido ou expirado. Tente solicitar um novo acesso.'
+      'Link de autenticação inválido ou expirado. Tente entrar com E-mail e Senha ou solicite um novo link.'
     )}&next=${encodeURIComponent(safeNext)}`
   );
 }
