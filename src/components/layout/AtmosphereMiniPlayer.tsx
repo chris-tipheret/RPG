@@ -463,7 +463,7 @@ export const AtmosphereMiniPlayer: React.FC<AtmosphereMiniPlayerProps> = ({
     (roomCustomMusicUrl || '') === activeCustomUrl;
 
   return (
-    <div className="fixed bottom-[60px] sm:bottom-[66px] left-0 right-0 z-30 pointer-events-none px-2.5 sm:px-4">
+    <div className="fixed bottom-[calc(60px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(66px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 pointer-events-none px-2.5 sm:px-4">
       <div className="max-w-md mx-auto pointer-events-auto">
         <audio
           ref={customAudioRef}

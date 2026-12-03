@@ -527,7 +527,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             type="button"
             onClick={handleSendNarrativeOnly}
             disabled={isSending || isRollingAction || (!trimmedText && !audioAttachment)}
-            className="px-3 py-2 bg-obsidian-800 hover:bg-obsidian-700 border border-obsidian-600 text-parchment-200 font-serif font-semibold text-xs rounded-xl flex items-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex-1 sm:flex-initial justify-center px-3 py-2.5 sm:py-2 bg-obsidian-800 hover:bg-obsidian-700 border border-obsidian-600 text-parchment-200 font-serif font-semibold text-xs rounded-xl flex items-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             title="Publicar narrativa ou áudio sem rolar dados"
           >
             <Send className="w-3.5 h-3.5" />
@@ -538,7 +538,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             type="button"
             onClick={handleRollAndSendAction}
             disabled={!canRollAction || isSending || isRollingAction || isWhisper}
-            className="px-3.5 py-2 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-gold-glow disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
+            className="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 sm:py-2 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-gold-glow disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
             title={
               !canRollAction
                 ? 'Descreva sua ação acima (mín. 5 caracteres) para liberar a rolagem'

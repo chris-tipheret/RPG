@@ -956,7 +956,7 @@ export default function ChronicleRoomPage() {
   }
 
   return (
-    <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col pb-32">
+    <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))]">
       {/* TopBar com Role Switcher (apenas Demo), Clima e Painel do Mestre */}
       <TopBar
         campaignTitle={campaign.title}
@@ -1388,7 +1388,7 @@ export default function ChronicleRoomPage() {
       {/* Toast Global de Feedback */}
       {toast && (
         <div
-          className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-full shadow-2xl text-xs font-serif font-semibold flex items-center gap-2 border max-w-[90vw] animate-in fade-in slide-in-from-bottom-2 ${
+          className={`fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-full shadow-2xl text-xs font-serif font-semibold flex items-center gap-2 border max-w-[90vw] animate-in fade-in slide-in-from-bottom-2 ${
             toast.tone === 'error'
               ? 'bg-red-950 border-crimson-500 text-red-200'
               : 'bg-emerald-950 border-emerald-500 text-emerald-200'

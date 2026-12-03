@@ -35,6 +35,20 @@ body {
   background: #C8A253;
 }
 
+/* Safe area & scrollbar helpers for mobile PWA */
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Parchment texture simulation */
 .bg-parchment-pattern {
   background-color: #EFE6D5;
