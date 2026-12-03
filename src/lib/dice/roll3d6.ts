@@ -54,7 +54,7 @@ export function getTierDescription(tier: DiceRollTier): {
       return {
         label: 'Sucesso com Custo (10–13)',
         badgeClass:
-          'bg-parchment-200 text-parchment-950 border border-gold-600 font-semibold shadow-sm',
+          'bg-parchment-200 text-obsidian-950 border border-gold-600 font-semibold shadow-sm',
         narrativeHint:
           'Consegue o que queria! Porém deixa rastros, atrai olhares indiscretos ou perde um recurso valioso.',
       };

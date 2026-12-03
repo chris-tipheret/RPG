@@ -124,6 +124,7 @@ export interface DiceRoll3d6 {
   tripleInsight?: string;
   rollMode?: 'integrated' | 'quick';
   quickLabel?: string;
+  isPure3d6?: boolean;
 }
 
 export interface Campaign {

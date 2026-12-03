@@ -28,6 +28,7 @@ import { WorldClockBanner } from '@/components/layout/WorldClockBanner';
 import { RoleOnboardingModal } from '@/components/layout/RoleOnboardingModal';
 import { SceneFeed } from '@/components/scene/SceneFeed';
 import { TurnComposer } from '@/components/scene/TurnComposer';
+import { QuickRollPanel } from '@/components/scene/QuickRollPanel';
 import { DiceRoller3d6Modal, DiceRollPrefill } from '@/components/scene/DiceRoller3d6Modal';
 import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
@@ -42,7 +43,7 @@ import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { getSignatureSkill } from '@/lib/rules/catalogs';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { buildWhatsAppAlertText } from '@/lib/utils/whatsappAlert';
-import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle } from 'lucide-react';
+import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle, Feather, Dices } from 'lucide-react';
 
 export default function ChronicleRoomPage() {
   const params = useParams();
@@ -69,6 +70,7 @@ export default function ChronicleRoomPage() {
 
   // Navegação e Controle de Telas
   const [currentTab, setCurrentTab] = useState<MainTabType>('cena');
+  const [sceneComposerMode, setSceneComposerMode] = useState<'action' | 'quick_roll'>('action');
   const [showGMPanel, setShowGMPanel] = useState(false);
   const [showDiceModal, setShowDiceModal] = useState(false);
   const [dicePrefill, setDicePrefill] = useState<DiceRollPrefill | null>(null);
@@ -424,6 +426,28 @@ export default function ChronicleRoomPage() {
 
     const tierMeta = getTierDescription(payload.diceRoll.tier);
     showToast(`Ação publicada • ${tierMeta.label}: ${payload.diceRoll.total}`);
+  };
+
+  // Publicar Rolagem Solta (Quick Roll) compacta para o Feed Central
+  const handlePublishQuickRoll = async (roll: DiceRoll3d6) => {
+    if (!chapter) return;
+
+    const newEntry = await repo.createSceneEntry({
+      chapterId: chapter.id,
+      subSceneId: selectedSubSceneId !== 'all' ? selectedSubSceneId : undefined,
+      authorRole: activeSession.role,
+      authorId: activeSession.playerId,
+      authorName: activeSession.playerName,
+      characterName: activeSession.characterName,
+      type: 'dice_roll',
+      textContent: roll.quickLabel || roll.intent || 'Rolagem Solta 3d6',
+      diceRoll: roll,
+    });
+
+    setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
+
+    const tierMeta = getTierDescription(roll.tier);
+    showToast(`Rolagem solta: ${roll.total} (${tierMeta.label})`);
   };
 
   // Confirmar Rolagem 3d6 e postar no feed (descontando Fôlego gasto e resolvendo pedido do Mestre se houver)
@@ -1075,16 +1099,52 @@ export default function ChronicleRoomPage() {
                 </div>
               )}
 
-              {/* Compositor de Turno (Ação + Rolagem 3d6 Integrada, Voz e Sussurros) */}
-              <TurnComposer
-                campaignId={campaignId}
-                activeSession={activeSession}
-                activeCharacter={activeCharacter}
-                availableCharacters={characters}
-                onSendTurn={handleSendTurn}
-                onSendActionWithRoll={handleSendActionWithRoll}
-                onOpenRollRequest={() => setShowRollRequestModal(true)}
-              />
+              {/* Seletor entre Ação na Cena (+3d6) e Rolagens Soltas */}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-1.5 bg-obsidian-900 border border-obsidian-700 p-1.5 rounded-2xl shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setSceneComposerMode('action')}
+                    className={`py-2 px-3 rounded-xl text-xs font-serif font-bold transition-all flex items-center justify-center gap-1.5 ${
+                      sceneComposerMode === 'action'
+                        ? 'bg-gold-500 text-obsidian-950 shadow-gold-glow'
+                        : 'text-parchment-200 hover:bg-obsidian-800'
+                    }`}
+                  >
+                    <Feather className="w-3.5 h-3.5 shrink-0" />
+                    <span>Ação na Cena (+3d6)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSceneComposerMode('quick_roll')}
+                    className={`py-2 px-3 rounded-xl text-xs font-serif font-bold transition-all flex items-center justify-center gap-1.5 ${
+                      sceneComposerMode === 'quick_roll'
+                        ? 'bg-gold-500 text-obsidian-950 shadow-gold-glow'
+                        : 'text-parchment-200 hover:bg-obsidian-800'
+                    }`}
+                  >
+                    <Dices className="w-3.5 h-3.5 shrink-0" />
+                    <span>Rolagens Soltas</span>
+                  </button>
+                </div>
+
+                {sceneComposerMode === 'action' ? (
+                  <TurnComposer
+                    campaignId={campaignId}
+                    activeSession={activeSession}
+                    activeCharacter={activeCharacter}
+                    availableCharacters={characters}
+                    onSendTurn={handleSendTurn}
+                    onSendActionWithRoll={handleSendActionWithRoll}
+                    onOpenRollRequest={() => setShowRollRequestModal(true)}
+                  />
+                ) : (
+                  <QuickRollPanel
+                    activeCharacter={activeCharacter}
+                    onPublishQuickRoll={handlePublishQuickRoll}
+                  />
+                )}
+              </div>
 
               {/* Feed Histórico */}
               <SceneFeed

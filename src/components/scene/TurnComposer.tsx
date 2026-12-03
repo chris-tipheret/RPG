@@ -18,6 +18,7 @@ import {
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { AudioRecorder } from './AudioRecorder';
 import { AudioPlayer } from './AudioPlayer';
+import { DiceDiePill } from './DiceResultBlock';
 import {
   Send,
   Mic,
@@ -439,6 +440,17 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             <Lock className="w-3.5 h-3.5 text-crimson-400 shrink-0" />
             <span>
               A ação com rolagem 3d6 vai para o Feed Central; desative &ldquo;Sussurro&rdquo; para rolar e enviar.
+            </span>
+          </div>
+        )}
+
+        {isRollingAction && (
+          <div className="mahogany-table border border-gold-500/50 rounded-xl py-2.5 px-3 flex items-center justify-center gap-3 animate-in fade-in">
+            <DiceDiePill value={2} isRolling compact />
+            <DiceDiePill value={5} isRolling compact />
+            <DiceDiePill value={6} isRolling compact />
+            <span className="text-[11px] font-serif text-gold-300 animate-pulse">
+              Lançando 3d6 na cena...
             </span>
           </div>
         )}

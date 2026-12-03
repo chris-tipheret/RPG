@@ -5,6 +5,7 @@ import { SceneEntry, RoleType, SubScene, Character } from '@/types/game';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { getAbilityMeta, getSkillMeta } from '@/lib/rules/catalogs';
 import { AudioPlayer } from './AudioPlayer';
+import { DiceResultBlock } from './DiceResultBlock';
 import {
   Lock,
   Volume2,
@@ -469,7 +470,8 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
               </div>
             ) : entry.type === 'dice_roll' &&
               entry.diceRoll &&
-              entry.textContent.trim() === `Rolagem de 3d6: "${entry.diceRoll.intent}"` ? null : (
+              (entry.diceRoll.rollMode === 'quick' ||
+                entry.textContent.trim() === `Rolagem de 3d6: "${entry.diceRoll.intent}"`) ? null : (
               <div
                 className={`text-xs sm:text-sm leading-relaxed ${
                   isGM
@@ -497,71 +499,12 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
               </div>
             )}
 
-            {/* Card Integrado de Rolagem 3d6 */}
+            {/* Card Integrado ou Compacto de Rolagem 3d6 */}
             {entry.diceRoll && (
-              <div className="bg-obsidian-900 border border-gold-600/40 p-3 rounded-xl space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 text-gold-400 font-serif font-bold">
-                    <Dices className="w-4 h-4" />
-                    <span>{entry.diceRoll.intent}</span>
-                  </div>
-                  <span className="font-mono font-bold text-parchment-100">
-                    Total: {entry.diceRoll.total}
-                  </span>
-                </div>
-
-                {/* 3 Dados */}
-                <div className="flex flex-wrap items-center gap-1.5 justify-center py-1">
-                  {entry.diceRoll.dice.map((d, i) => (
-                    <span
-                      key={i}
-                      className={`w-7 h-7 rounded-lg font-mono font-extrabold text-xs flex items-center justify-center border shadow-sm ${
-                        entry.diceRoll?.rerolledDieIndex === i
-                          ? 'bg-emerald-100 text-obsidian-950 border-emerald-500 ring-1 ring-emerald-400'
-                          : 'bg-parchment-200 text-obsidian-950 border-gold-600'
-                      }`}
-                      title={
-                        entry.diceRoll?.rerolledDieIndex === i
-                          ? `Rerrolado com Fôlego (anterior: ${entry.diceRoll.previousDieValue})`
-                          : undefined
-                      }
-                    >
-                      {d}
-                    </span>
-                  ))}
-                  <span className="text-[11px] text-parchment-300 font-mono pl-1">
-                    (Base: {entry.diceRoll.baseSum}{' '}
-                    {entry.diceRoll.abilityBonus >= 0 ? '+' : ''}
-                    {entry.diceRoll.abilityBonus} [{getAbilityMeta(entry.diceRoll.abilityId).name}]
-                    {entry.diceRoll.skillId && entry.diceRoll.skillBonus > 0
-                      ? ` + ${entry.diceRoll.skillBonus} [${getSkillMeta(entry.diceRoll.skillId).name}]`
-                      : ''}
-                    {entry.diceRoll.qualityBonus > 0 ? ' + 1 [Qual.]' : ''}
-                    {entry.diceRoll.breathSpentBefore ? ' + 1 [Fôlego]' : ''}
-                    {entry.diceRoll.conditionPenalty < 0 ? ` ${entry.diceRoll.conditionPenalty} [Cond.]` : ''}
-                    {entry.diceRoll.situationalMod !== 0
-                      ? ` ${entry.diceRoll.situationalMod > 0 ? '+' : ''}${entry.diceRoll.situationalMod}`
-                      : ''}
-                    )
-                  </span>
-                </div>
-                {entry.diceRoll.isRitualRoll && (
-                  <div className="text-[10px] text-gold-300 font-serif italic text-center">
-                    ✦ Prática Mística sob a Regra do Véu Histórico
-                  </div>
-                )}
-
-                {/* Badge do Resultado */}
-                {(() => {
-                  const t = getTierDescription(entry.diceRoll.tier);
-                  return (
-                    <div className={`p-2 rounded-lg text-xs text-center ${t.badgeClass}`}>
-                      <span className="font-serif font-bold tracking-wide">{t.label}: </span>
-                      <span>{t.narrativeHint}</span>
-                    </div>
-                  );
-                })()}
-              </div>
+              <DiceResultBlock
+                roll={entry.diceRoll}
+                compact={entry.diceRoll.rollMode === 'quick'}
+              />
             )}
           </article>
         );
