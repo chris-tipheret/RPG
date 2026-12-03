@@ -52,7 +52,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" className={`${inter.variable} ${cinzel.variable} ${caveat.variable}`}>
-      <body className="bg-obsidian-950 text-parchment-200 min-h-screen antialiased selection:bg-gold-500 selection:text-obsidian-950">
+      <body className="bg-obsidian-950 text-parchment-200 min-h-screen overflow-x-hidden antialiased selection:bg-gold-500 selection:text-obsidian-950">
         {children}
       </body>
     </html>

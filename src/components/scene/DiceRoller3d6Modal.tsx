@@ -382,8 +382,8 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
       : breathCostPreRoll);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-      <div className="bg-obsidian-900 border-2 border-gold-600/70 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl relative space-y-4 dossier-border">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-obsidian-900 border-2 border-gold-600/70 rounded-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-2xl relative space-y-4 dossier-border">
         {/* Cabeçalho */}
         <div className="flex items-center justify-between border-b border-obsidian-700/80 pb-3">
           <div className="flex items-center gap-2.5">

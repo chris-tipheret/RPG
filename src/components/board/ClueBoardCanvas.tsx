@@ -127,21 +127,21 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
   return (
     <div className="space-y-4">
       {/* Barra de Sub-Abas: Mural do Grupo vs. Meu Bolso */}
-      <div className="flex items-center justify-between bg-obsidian-900 border border-obsidian-700 p-1.5 rounded-xl">
-        <div className="flex gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-obsidian-900 border border-obsidian-700 p-1.5 rounded-xl">
+        <div className="flex flex-wrap gap-1">
           <button
             onClick={() => {
               try { getAtmosphereEngine().playParchmentRustle(); } catch (e) {}
               setCurrentSubTab('board');
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
               currentSubTab === 'board'
                 ? 'bg-gold-500 text-obsidian-950 shadow-gold-glow'
                 : 'text-parchment-300 hover:text-parchment-100 hover:bg-obsidian-800'
             }`}
           >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Mural do Grupo ({boardClues.length})</span>
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+            <span>Mural ({boardClues.length})</span>
           </button>
 
           <button
@@ -149,14 +149,14 @@ export const ClueBoardCanvas: React.FC<ClueBoardCanvasProps> = ({
               try { getAtmosphereEngine().playParchmentRustle(); } catch (e) {}
               setCurrentSubTab('pocket');
             }}
-            className={`relative px-3 py-1.5 rounded-lg text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
+            className={`relative px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-serif font-bold transition-all flex items-center gap-1.5 ${
               currentSubTab === 'pocket'
                 ? 'bg-crimson-700 text-parchment-100 shadow-md'
                 : 'text-parchment-300 hover:text-parchment-100 hover:bg-obsidian-800'
             }`}
           >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Meu Bolso ({pocketClues.length})</span>
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>Bolso ({pocketClues.length})</span>
             {pocketClues.length > 0 && (
               <span className="w-2 h-2 rounded-full bg-crimson-400 animate-ping ml-0.5" />
             )}

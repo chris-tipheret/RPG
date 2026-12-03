@@ -666,10 +666,25 @@ export default function ChronicleRoomPage() {
 
   if (!campaign || !chapter) {
     return (
-      <div className="min-h-screen bg-obsidian-950 flex flex-col items-center justify-center p-4 text-parchment-200">
-        <div className="w-10 h-10 rounded-full border-2 border-gold-500 border-t-transparent animate-spin mb-4" />
-        <h2 className="font-serif text-lg font-bold">Abrindo Dossiê de 1808...</h2>
-        <p className="text-xs text-parchment-300/60 mt-1">Carregando caravelas, despachos e segredos de bordo.</p>
+      <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col">
+        <div className="h-14 bg-obsidian-900 border-b border-obsidian-800 px-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-obsidian-800 animate-pulse" />
+            <div className="space-y-1.5">
+              <div className="w-36 h-3.5 bg-obsidian-800 rounded animate-pulse" />
+              <div className="w-24 h-2.5 bg-obsidian-800 rounded animate-pulse" />
+            </div>
+          </div>
+          <div className="w-20 h-7 bg-obsidian-800 rounded-lg animate-pulse" />
+        </div>
+        <div className="flex-1 max-w-3xl w-full mx-auto p-4 space-y-4">
+          <div className="h-10 bg-obsidian-900 rounded-2xl border border-obsidian-800 animate-pulse" />
+          <div className="h-32 bg-obsidian-900 rounded-2xl border border-obsidian-800 animate-pulse" />
+          <div className="h-28 bg-obsidian-900 rounded-2xl border border-obsidian-800 animate-pulse" />
+          <p className="text-center text-xs font-serif text-gold-400/70 pt-2">
+            Abrindo Dossiê da Crônica...
+          </p>
+        </div>
       </div>
     );
   }

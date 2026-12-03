@@ -273,8 +273,8 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-obsidian-900 border border-gold-600/50 w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="bg-obsidian-900 border border-gold-600/50 w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="bg-obsidian-950 p-4 border-b border-obsidian-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -305,7 +305,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
           />
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 flex-1 overflow-y-auto overscroll-contain">
           {/* PASSO 1: IDENTIDADE */}
           {step === 1 && (
             <div className="space-y-3 animate-in fade-in">

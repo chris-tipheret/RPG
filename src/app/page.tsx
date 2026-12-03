@@ -206,7 +206,7 @@ export default function LobbyPage() {
       <div className="absolute inset-0 bg-[radial-gradient(#24211D_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
 
       {/* Cabeçalho */}
-      <header className="max-w-4xl mx-auto w-full flex items-center justify-between z-10 pt-2">
+      <header className="max-w-4xl mx-auto w-full flex flex-wrap items-center justify-between gap-2 z-10 pt-2">
         <div className="flex items-center gap-2.5">
           <div className="w-10 h-10 rounded-full wax-seal flex items-center justify-center border border-gold-500/40 shadow-lg">
             <Compass className="w-5 h-5 text-parchment-200" />

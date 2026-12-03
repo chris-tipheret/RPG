@@ -95,8 +95,8 @@ export const CreateClueModal: React.FC<CreateClueModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
-      <div className="bg-obsidian-900 border border-gold-600/60 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in">
+      <div className="bg-obsidian-900 border border-gold-600/60 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between border-b border-obsidian-750 pb-3">
           <div className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-gold-400" />
