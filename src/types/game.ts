@@ -140,7 +140,7 @@ export interface Chapter {
   title: string;
   openingNarrative: string;
   atmosphere: AtmosphereType;
-  worldClockDurationHours: 24 | 48;
+  worldClockDurationHours: number;
   worldClockEndsAt: string; // ISO string
   isClockPaused: boolean;
   status: 'active' | 'closed';

@@ -75,7 +75,9 @@ export const WorldClockBanner: React.FC<WorldClockBannerProps> = ({
   return (
     <div
       className={`w-full px-3 py-2 sm:px-6 border-b transition-colors ${
-        timeLeft.isCritical
+        chapter.isClockPaused
+          ? 'bg-obsidian-850 border-amber-700/50 text-amber-200'
+          : timeLeft.isCritical
           ? 'bg-crimson-950/70 border-crimson-800 text-red-200'
           : 'bg-obsidian-850 border-obsidian-700 text-parchment-200'
       }`}
@@ -94,17 +96,21 @@ export const WorldClockBanner: React.FC<WorldClockBannerProps> = ({
         {/* Relógio do Mundo (Contagem Regressiva ao Vivo) */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
           <div className="flex items-center gap-1.5 text-xs sm:text-sm font-mono font-medium">
-            {timeLeft.isCritical ? (
+            {chapter.isClockPaused ? (
+              <Pause className="w-4 h-4 text-amber-400" />
+            ) : timeLeft.isCritical ? (
               <AlertTriangle className="w-4 h-4 text-crimson-500 animate-bounce" />
             ) : (
               <Clock className="w-4 h-4 text-gold-500" />
             )}
             <span className="text-[11px] text-parchment-300 font-sans hidden md:inline">
-              Tempo do Capítulo:
+              Prazo do Turno:
             </span>
             <span
               className={`px-2 py-0.5 rounded font-bold tracking-wider ${
-                timeLeft.isCritical
+                chapter.isClockPaused
+                  ? 'bg-amber-950/80 text-amber-300 border border-amber-600/60'
+                  : timeLeft.isCritical
                   ? 'bg-crimson-900/90 text-crimson-200 border border-crimson-600 animate-pulse'
                   : 'bg-obsidian-900 text-gold-300 border border-obsidian-600'
               }`}

@@ -35,6 +35,8 @@ import {
   Eye,
   FileText,
   Check,
+  Pause,
+  Play,
 } from 'lucide-react';
 
 interface GMPanelDrawerProps {
@@ -111,6 +113,22 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   const [gmNotesDraft, setGmNotesDraft] = useState(initialGmNotes);
   const [notesSaveStatus, setNotesSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const notesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Envio Rápido de Pista Secreta ("Meu Bolso")
+  const [pocketClueTitle, setPocketClueTitle] = useState('');
+  const [pocketClueType, setPocketClueType] = useState<'anotacao' | 'carta' | 'documento' | 'objeto'>('anotacao');
+  const [pocketClueTargetId, setPocketClueTargetId] = useState(characters[0]?.id || '');
+  const [pocketClueContent, setPocketClueContent] = useState('');
+  const [isSendingPocketClue, setIsSendingPocketClue] = useState(false);
+
+  // Relógio Customizado
+  const [customClockHours, setCustomClockHours] = useState('12');
+
+  useEffect(() => {
+    if (!pocketClueTargetId && characters.length > 0) {
+      setPocketClueTargetId(characters[0].id);
+    }
+  }, [characters, pocketClueTargetId]);
 
   useEffect(() => {
     setGmNotesDraft(initialGmNotes);
@@ -415,34 +433,185 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Relógio do Mundo (Ajustes de 24h ou 48h) */}
-              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2">
-                <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
-                  <Clock className="w-4 h-4 text-gold-500" />
-                  <span>Duração do Relógio do Mundo</span>
+              {/* Relógio do Turno (Pausar, Retomar, 24h, 48h ou Customizado) */}
+              <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-serif font-bold text-parchment-100">
+                    <Clock className="w-4 h-4 text-gold-500" />
+                    <span>Relógio de Turno (24h / 48h)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateChapter({ isClockPaused: !chapter.isClockPaused })
+                    }
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif font-bold flex items-center gap-1 transition-colors ${
+                      chapter.isClockPaused
+                        ? 'bg-emerald-950/70 border-emerald-600/60 text-emerald-300'
+                        : 'bg-amber-950/60 border-amber-600/60 text-amber-300'
+                    }`}
+                  >
+                    {chapter.isClockPaused ? (
+                      <>
+                        <Play className="w-3 h-3" />
+                        <span>Retomar</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="w-3 h-3" />
+                        <span>Pausar</span>
+                      </>
+                    )}
+                  </button>
                 </div>
+
                 <div className="flex gap-2">
                   {[24, 48].map((hours) => (
                     <button
                       key={hours}
+                      type="button"
                       onClick={() => {
                         const newEnd = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
                         onUpdateChapter({
-                          worldClockDurationHours: hours as any,
+                          worldClockDurationHours: hours,
                           worldClockEndsAt: newEnd,
                           isClockPaused: false,
                         });
                       }}
                       className={`flex-1 py-2 rounded-lg border font-mono font-bold transition-colors ${
-                        chapter.worldClockDurationHours === hours
+                        chapter.worldClockDurationHours === hours && !chapter.isClockPaused
                           ? 'bg-gold-500 text-obsidian-950 border-gold-400'
                           : 'bg-obsidian-800 text-parchment-300 border-obsidian-700 hover:bg-obsidian-750'
                       }`}
                     >
-                      Redefinir para {hours}h
+                      Iniciar {hours}h
                     </button>
                   ))}
                 </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={168}
+                    value={customClockHours}
+                    onChange={(e) => setCustomClockHours(e.target.value)}
+                    className="w-20 bg-obsidian-800 border border-obsidian-600 rounded-lg px-2.5 py-1.5 font-mono text-parchment-100 text-center focus:outline-none focus:border-gold-500"
+                    aria-label="Horas customizadas"
+                  />
+                  <span className="text-[11px] text-parchment-300/70">horas</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hrs = Math.max(1, Math.min(168, Number(customClockHours) || 24));
+                      const newEnd = new Date(Date.now() + hrs * 60 * 60 * 1000).toISOString();
+                      onUpdateChapter({
+                        worldClockDurationHours: hrs,
+                        worldClockEndsAt: newEnd,
+                        isClockPaused: false,
+                      });
+                    }}
+                    className="ml-auto px-3 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-600/40 text-gold-300 font-serif font-semibold rounded-lg transition-colors"
+                  >
+                    Aplicar Prazo Customizado
+                  </button>
+                </div>
+              </div>
+
+              {/* Envio Rápido de Pista Secreta para o Bolso de um Jogador */}
+              <div className="bg-crimson-950/30 border border-crimson-700/60 p-3.5 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-serif font-bold text-crimson-300">
+                    <Lock className="w-4 h-4 text-crimson-400" />
+                    <span>Enviar Pista Secreta (&ldquo;Meu Bolso&rdquo;)</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-parchment-300/70">
+                    {clues.filter((c) => c.visibility === 'pocket').length} em bolsos
+                  </span>
+                </div>
+
+                {characters.length === 0 ? (
+                  <p className="text-[11px] text-parchment-300/60 italic">
+                    Aguarde pelo menos um jogador criar ficha nesta crônica para enviar pistas secretas.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={pocketClueTargetId}
+                        onChange={(e) => setPocketClueTargetId(e.target.value)}
+                        className="bg-obsidian-850 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-crimson-500"
+                      >
+                        {characters.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            Para: {c.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={pocketClueType}
+                        onChange={(e) => setPocketClueType(e.target.value as 'anotacao' | 'carta' | 'documento' | 'objeto')}
+                        className="bg-obsidian-850 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-crimson-500"
+                      >
+                        <option value="anotacao">Bilhete Rápido</option>
+                        <option value="carta">Carta Lacrada</option>
+                        <option value="documento">Documento Oficial</option>
+                        <option value="objeto">Objeto Secreto</option>
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={pocketClueTitle}
+                      onChange={(e) => setPocketClueTitle(e.target.value)}
+                      placeholder="Título secreto da pista *"
+                      className="w-full bg-obsidian-850 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 placeholder-parchment-300/40 focus:outline-none focus:border-crimson-500"
+                    />
+
+                    <textarea
+                      rows={2}
+                      value={pocketClueContent}
+                      onChange={(e) => setPocketClueContent(e.target.value)}
+                      placeholder="Conteúdo que só você e o jogador destinatário verão..."
+                      className="w-full bg-obsidian-850 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-parchment-100 placeholder-parchment-300/40 focus:outline-none focus:border-crimson-500 resize-none"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={
+                        isSendingPocketClue ||
+                        !pocketClueTargetId ||
+                        !pocketClueTitle.trim() ||
+                        !pocketClueContent.trim()
+                      }
+                      onClick={async () => {
+                        if (!pocketClueTargetId || !pocketClueTitle.trim() || !pocketClueContent.trim()) return;
+                        setIsSendingPocketClue(true);
+                        try {
+                          await onCreateClue({
+                            campaignId: chapter.campaignId,
+                            title: pocketClueTitle.trim(),
+                            category: pocketClueType,
+                            content: pocketClueContent.trim(),
+                            visibility: 'pocket',
+                            ownerCharacterId: pocketClueTargetId,
+                            posX: Math.floor(Math.random() * 160) + 60,
+                            posY: Math.floor(Math.random() * 160) + 60,
+                          });
+                          setPocketClueTitle('');
+                          setPocketClueContent('');
+                        } finally {
+                          setIsSendingPocketClue(false);
+                        }
+                      }}
+                      className="w-full py-2 bg-crimson-800 hover:bg-crimson-700 text-parchment-100 font-serif font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{isSendingPocketClue ? 'Enviando...' : 'Enviar para o Bolso'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Ritmo Assíncrono: Solicitar Teste 3d6 & Alerta WhatsApp */}

@@ -42,7 +42,7 @@ function mapChapter(row: any): Chapter {
     title: row.title,
     openingNarrative: row.opening_narrative,
     atmosphere: row.atmosphere,
-    worldClockDurationHours: Number(row.world_clock_duration_hours) as 24 | 48,
+    worldClockDurationHours: Number(row.world_clock_duration_hours) || 48,
     worldClockEndsAt: row.world_clock_ends_at,
     isClockPaused: Boolean(row.is_clock_paused),
     status: row.status,

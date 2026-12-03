@@ -624,19 +624,29 @@ export default function ChronicleRoomPage() {
 
   // Criar Nova Pista (pelo Mestre)
   const handleCreateClue = async (clueData: Omit<Clue, 'id' | 'createdAt'>) => {
-    const newClue = await repo.createClue(clueData);
-    setClues((prev) => [...prev, newClue]);
+    try {
+      const newClue = await repo.createClue(clueData);
+      setClues((prev) => [...prev, newClue]);
 
-    if (newClue.visibility === 'board' && chapter) {
-      const sysEntry = await repo.createSceneEntry({
-        chapterId: chapter.id,
-        authorRole: 'gm',
-        authorId: activeSession.playerId,
-        authorName: 'Mestre (Narrador)',
-        type: 'system_event',
-        textContent: `O Mestre disponibilizou uma nova evidência no Mural: "${newClue.title}"`,
-      });
-      setSceneEntries((prev) => [...prev, sysEntry]);
+      if (newClue.visibility === 'board' && chapter) {
+        const sysEntry = await repo.createSceneEntry({
+          chapterId: chapter.id,
+          authorRole: 'gm',
+          authorId: activeSession.playerId,
+          authorName: 'Mestre (Narrador)',
+          type: 'system_event',
+          textContent: `O Mestre disponibilizou uma nova evidência no Mural: "${newClue.title}"`,
+        });
+        setSceneEntries((prev) => [...prev, sysEntry]);
+        showToast(`Evidência "${newClue.title}" publicada no Mural!`);
+      } else {
+        const targetName =
+          characters.find((c) => c.id === newClue.ownerCharacterId)?.name || 'jogador';
+        showToast(`Pista secreta enviada para o bolso de ${targetName}!`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao enviar pista.', 'error');
+      throw err;
     }
   };
 

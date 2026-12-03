@@ -35,7 +35,9 @@ export const ChapterSummaryModal: React.FC<ChapterSummaryModalProps> = ({
   const [nextTitle, setNextTitle] = useState('');
   const [nextOpening, setNextOpening] = useState('');
   const [nextAtmosphere, setNextAtmosphere] = useState<AtmosphereType>(chapter.atmosphere);
-  const [nextClockHours, setNextClockHours] = useState<24 | 48>(chapter.worldClockDurationHours || 48);
+  const [nextClockHours, setNextClockHours] = useState<24 | 48>(
+    chapter.worldClockDurationHours === 24 ? 24 : 48
+  );
   const [isClosingChapter, setIsClosingChapter] = useState(false);
 
   // Filtrar dados e participantes
@@ -160,7 +162,7 @@ export const ChapterSummaryModal: React.FC<ChapterSummaryModalProps> = ({
       setNextTitle(`Capítulo ${chapter.number + 1}: O Novo Desembarque`);
       setNextOpening('A alvorada traz novos rumores e velhas contas a acertar...');
       setNextAtmosphere(chapter.atmosphere);
-      setNextClockHours(chapter.worldClockDurationHours || 48);
+      setNextClockHours(chapter.worldClockDurationHours === 24 ? 24 : 48);
     }
   }, [isOpen, chapter, dynamicSummaryText]);
 
