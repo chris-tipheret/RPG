@@ -96,6 +96,16 @@ export interface CharacterFlawEntry {
   triggeredThisChapter?: boolean;
 }
 
+export type InventoryCategory = 'arma' | 'documento' | 'utensilio' | 'pertence';
+
+export interface CharacterInventoryItem {
+  id: string;
+  name: string;
+  category: InventoryCategory;
+  quantity: number;
+  note?: string;
+}
+
 export type DiceRollTier =
   | 'falha_grave'
   | 'falha_gancho'
@@ -179,9 +189,12 @@ export interface Character {
   qualities: CharacterQualityEntry[]; // 2 (com 1 defeito) ou 3 (com 2 defeitos)
   flaws: CharacterFlawEntry[]; // 1 ou 2
 
-  // Bloco 5: Estado do Personagem
+  // Bloco 5: Estado do Personagem (Ficha Viva)
   breathCurrent: number; // 0 a 3
   breathMax: number; // padrão 3
+  woundsCurrent?: number; // 0 a 3
+  woundsMax?: number; // padrão 3
+  inventory?: CharacterInventoryItem[];
   conditions: CharacterCondition[]; // máximo 3
 }
 

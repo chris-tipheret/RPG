@@ -34,6 +34,7 @@ import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
 import { CharacterSheetCard } from '@/components/character/CharacterSheetCard';
 import { CharacterWizard } from '@/components/character/CharacterWizard';
+import { LiveSheetPanel } from '@/components/character/LiveSheetPanel';
 import { CodexGrid } from '@/components/codex/CodexGrid';
 import { TavernChat } from '@/components/offgame/TavernChat';
 import { GMPanelDrawer } from '@/components/gm/GMPanelDrawer';
@@ -43,7 +44,7 @@ import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { getSignatureSkill } from '@/lib/rules/catalogs';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { buildWhatsAppAlertText } from '@/lib/utils/whatsappAlert';
-import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle, Feather, Dices } from 'lucide-react';
+import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle, Feather, Dices, Backpack, X } from 'lucide-react';
 
 export default function ChronicleRoomPage() {
   const params = useParams();
@@ -76,6 +77,7 @@ export default function ChronicleRoomPage() {
   const [dicePrefill, setDicePrefill] = useState<DiceRollPrefill | null>(null);
   const [showRollRequestModal, setShowRollRequestModal] = useState(false);
   const [showDiaryModal, setShowDiaryModal] = useState(false);
+  const [showLiveSheetDrawer, setShowLiveSheetDrawer] = useState(false);
   const [whatsappCopied, setWhatsappCopied] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -667,13 +669,33 @@ export default function ChronicleRoomPage() {
     }
   };
 
-  // Atualizar ficha do personagem (Fôlego, Condições, Qualidades/Defeitos)
+  // Atualizar ficha do personagem (Fôlego, Ferimentos, Inventário, Condições, Qualidades/Defeitos)
   const handleUpdateCharacter = async (characterId: string, updates: Partial<Character>) => {
     try {
       const updated = await repo.updateCharacter(characterId, updates);
       setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao atualizar ficha.', 'error');
+    }
+  };
+
+  // Emitir evento discreto de sistema no Feed Central (ex.: uso de item ou ferimentos)
+  const handleEmitSystemLog = async (message: string) => {
+    if (!chapter) return;
+    try {
+      const sysEntry = await repo.createSceneEntry({
+        chapterId: chapter.id,
+        subSceneId: selectedSubSceneId !== 'all' ? selectedSubSceneId : undefined,
+        authorRole: activeSession.role,
+        authorId: activeSession.playerId,
+        authorName: 'Sistema da Mesa',
+        type: 'system_event',
+        textContent: message,
+      });
+      setSceneEntries((prev) => appendSceneEntryUnique(prev, sysEntry));
+      showToast(message);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao registrar log na cena.', 'error');
     }
   };
 
@@ -988,7 +1010,7 @@ export default function ChronicleRoomPage() {
       />
 
       {/* Container Principal de Conteúdo */}
-      <main className="flex-1 max-w-5xl w-full mx-auto p-3 sm:p-6">
+      <main className="flex-1 max-w-5xl xl:max-w-6xl w-full mx-auto p-3 sm:p-6">
         {/* ABA 1: CENA & FEED ASSÍNCRONO */}
         {currentTab === 'cena' && (() => {
           const visibleSubScenes = subScenes.filter(
@@ -1015,9 +1037,12 @@ export default function ChronicleRoomPage() {
               ? visibleSubScenes.find((s) => s.id === selectedSubSceneId)
               : undefined;
 
+          const liveRefChar = activeCharacter || characters[0];
+
           return (
-            <div className="space-y-4">
-              {/* Barra de Sub-cenas + Botão Alerta WhatsApp */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_330px] gap-5 items-start">
+              <div className="space-y-4 min-w-0">
+              {/* Barra de Sub-cenas + Ficha Viva Mobile + Diário + Alerta WhatsApp */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-obsidian-900/80 border border-obsidian-750 rounded-2xl px-3 py-2.5">
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
                   <button
@@ -1056,7 +1081,22 @@ export default function ChronicleRoomPage() {
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveSheetDrawer(true)}
+                    className="xl:hidden px-2.5 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-500/50 text-gold-300 text-[11px] font-serif font-bold rounded-xl flex items-center gap-1.5 transition-colors"
+                    title="Abrir Ficha Viva (Fôlego, Ferimentos e Inventário)"
+                  >
+                    <Backpack className="w-3.5 h-3.5 text-gold-400" />
+                    <span>Ficha Viva</span>
+                    {liveRefChar && (
+                      <span className="text-[10px] font-mono text-parchment-200 bg-obsidian-950 px-1.5 py-0.5 rounded">
+                        {liveRefChar.breathCurrent ?? 3}F/{liveRefChar.woundsCurrent ?? 0}D
+                      </span>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     onClick={async () => {
@@ -1085,7 +1125,8 @@ export default function ChronicleRoomPage() {
                     ) : (
                       <>
                         <Share2 className="w-3.5 h-3.5" />
-                        <span>Alertar Grupo (WhatsApp)</span>
+                        <span className="hidden sm:inline">Alertar Grupo (WhatsApp)</span>
+                        <span className="sm:hidden">WhatsApp</span>
                       </>
                     )}
                   </button>
@@ -1170,6 +1211,19 @@ export default function ChronicleRoomPage() {
                 onEditEntry={handleEditEntry}
                 onDeleteEntry={handleDeleteEntry}
               />
+              </div>
+
+              {/* Barra Lateral Desktop: Ficha Viva Persistente */}
+              <aside className="hidden xl:block sticky top-20">
+                <LiveSheetPanel
+                  characters={characters}
+                  activeCharacter={activeCharacter}
+                  userRole={activeSession.role}
+                  currentUserId={activeSession.playerId}
+                  onUpdateCharacter={handleUpdateCharacter}
+                  onEmitSystemLog={handleEmitSystemLog}
+                />
+              </aside>
             </div>
           );
         })()}
@@ -1364,6 +1418,37 @@ export default function ChronicleRoomPage() {
       />
 
       {/* MODAIS E DRAWERS GLOBAIS */}
+
+      {/* Drawer Mobile da Ficha Viva (Fôlego, Ferimentos e Inventário) */}
+      {showLiveSheetDrawer && (
+        <div
+          onClick={() => setShowLiveSheetDrawer(false)}
+          className="xl:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2.5 sm:p-4 animate-in fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-2xl relative shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setShowLiveSheetDrawer(false)}
+              aria-label="Fechar Ficha Viva"
+              className="absolute top-3 right-3 z-10 p-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 text-parchment-200 border border-obsidian-650"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <LiveSheetPanel
+              characters={characters}
+              activeCharacter={activeCharacter}
+              userRole={activeSession.role}
+              currentUserId={activeSession.playerId}
+              onUpdateCharacter={handleUpdateCharacter}
+              onEmitSystemLog={handleEmitSystemLog}
+              compact
+            />
+          </div>
+        </div>
+      )}
 
       {/* Rolador 3d6 */}
       <DiceRoller3d6Modal

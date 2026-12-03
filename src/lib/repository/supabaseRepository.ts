@@ -76,6 +76,9 @@ function mapCharacter(row: any): Character {
     flaws: row.flaws || [],
     breathCurrent: Number(row.breath_current ?? 3),
     breathMax: Number(row.breath_max ?? 3),
+    woundsCurrent: Number(row.wounds_current ?? 0),
+    woundsMax: Number(row.wounds_max ?? 3),
+    inventory: Array.isArray(row.inventory) ? row.inventory : [],
     conditions: row.conditions || [],
   };
 }
@@ -637,29 +640,51 @@ export class SupabaseRepository implements IChronicleRepository {
       throw new Error('Usuário não autenticado para criar personagem.');
     }
 
-    const { data, error } = await this.db
+    const insertPayload: Record<string, unknown> = {
+      campaign_id: character.campaignId,
+      player_id: resolvedPlayerId,
+      player_name: character.playerName,
+      name: character.name,
+      avatar_url: character.avatarUrl || null,
+      avatar_initials: character.avatarInitials,
+      historical_concept: character.historicalConcept,
+      event_bond: character.eventBond,
+      secret_motivation: character.secretMotivation || '',
+      abilities: character.abilities,
+      skills: character.skills,
+      craft_specialty: character.craftSpecialty || null,
+      qualities: character.qualities,
+      flaws: character.flaws,
+      breath_current: character.breathCurrent ?? 3,
+      breath_max: character.breathMax ?? 3,
+      wounds_current: character.woundsCurrent ?? 0,
+      wounds_max: character.woundsMax ?? 3,
+      inventory: character.inventory || [],
+      conditions: character.conditions || [],
+    };
+
+    let { data, error } = await this.db
       .from('characters')
-      .insert({
-        campaign_id: character.campaignId,
-        player_id: resolvedPlayerId,
-        player_name: character.playerName,
-        name: character.name,
-        avatar_url: character.avatarUrl || null,
-        avatar_initials: character.avatarInitials,
-        historical_concept: character.historicalConcept,
-        event_bond: character.eventBond,
-        secret_motivation: character.secretMotivation || '',
-        abilities: character.abilities,
-        skills: character.skills,
-        craft_specialty: character.craftSpecialty || null,
-        qualities: character.qualities,
-        flaws: character.flaws,
-        breath_current: character.breathCurrent ?? 3,
-        breath_max: character.breathMax ?? 3,
-        conditions: character.conditions || [],
-      })
+      .insert(insertPayload)
       .select('*')
       .single();
+
+    if (
+      error &&
+      (error.message.includes('wounds_') || error.message.includes('inventory'))
+    ) {
+      const fallbackPayload = { ...insertPayload };
+      delete fallbackPayload.wounds_current;
+      delete fallbackPayload.wounds_max;
+      delete fallbackPayload.inventory;
+      const retry = await this.db
+        .from('characters')
+        .insert(fallbackPayload)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw new Error(error.message);
     return mapCharacter(data);
@@ -689,14 +714,49 @@ export class SupabaseRepository implements IChronicleRepository {
     if (updates.breathCurrent !== undefined)
       payload.breath_current = updates.breathCurrent;
     if (updates.breathMax !== undefined) payload.breath_max = updates.breathMax;
+    if (updates.woundsCurrent !== undefined)
+      payload.wounds_current = updates.woundsCurrent;
+    if (updates.woundsMax !== undefined) payload.wounds_max = updates.woundsMax;
+    if (updates.inventory !== undefined) payload.inventory = updates.inventory;
     if (updates.conditions !== undefined) payload.conditions = updates.conditions;
 
-    const { data, error } = await this.db
+    let { data, error } = await this.db
       .from('characters')
       .update(payload)
       .eq('id', id)
       .select('*')
       .single();
+
+    if (
+      error &&
+      (error.message.includes('wounds_') || error.message.includes('inventory'))
+    ) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.wounds_current;
+      delete fallbackPayload.wounds_max;
+      delete fallbackPayload.inventory;
+
+      if (Object.keys(fallbackPayload).length > 0) {
+        const retry = await this.db
+          .from('characters')
+          .update(fallbackPayload)
+          .eq('id', id)
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      } else {
+        const current = await this.getCharacter(id);
+        if (current) {
+          return {
+            ...current,
+            woundsCurrent: updates.woundsCurrent ?? current.woundsCurrent,
+            woundsMax: updates.woundsMax ?? current.woundsMax,
+            inventory: updates.inventory ?? current.inventory,
+          };
+        }
+      }
+    }
 
     if (error) throw new Error(error.message);
     return mapCharacter(data);
