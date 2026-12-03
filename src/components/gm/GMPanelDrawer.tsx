@@ -15,6 +15,11 @@ import { ChapterSummaryModal } from './ChapterSummaryModal';
 import { PortraitSelector } from '../character/PortraitSelector';
 import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
 import {
+  generate1808GmOutput,
+  LocationKind1808,
+  SocialClass1808,
+} from '@/lib/ai/generators1808';
+import {
   X,
   Sliders,
   Sparkles,
@@ -39,6 +44,8 @@ import {
   Check,
   Pause,
   Play,
+  Copy,
+  Wand2,
 } from 'lucide-react';
 
 interface GMPanelDrawerProps {
@@ -156,7 +163,18 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   const [newSubParticipants, setNewSubParticipants] = useState<string[]>([]);
   const [isCreatingSub, setIsCreatingSub] = useState(false);
 
-  // Sub-abas de IA na Coxia
+  // Sub-abas de IA na Coxia (Geradores 1808 vs Chat Historiador)
+  const [aiSubMode, setAiSubMode] = useState<'generators' | 'chat'>('generators');
+  const [genSocialClass, setGenSocialClass] = useState<SocialClass1808>('nobreza');
+  const [genLocationKind, setGenLocationKind] = useState<LocationKind1808>('cais');
+  const [genOutput, setGenOutput] = useState<{
+    title: string;
+    content: string;
+    npcDraft?: { name: string; titleRole: string; appearance: string; hiddenGoal: string };
+  } | null>(null);
+  const [isGenerating1808, setIsGenerating1808] = useState(false);
+  const [copiedGen, setCopiedGen] = useState(false);
+
   const [historianQuery, setHistorianQuery] = useState('');
   const [historianChat, setHistorianChat] = useState<Array<{ role: 'gm' | 'ai'; text: string; isSimulated?: boolean }>>([
     {
@@ -193,6 +211,38 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   const [showSummaryModal, setShowSummaryModal] = useState(false);
 
   if (!isOpen) return null;
+
+  const handleRunGmGenerator = async (
+    generatorType: 'names' | 'location' | 'rumor',
+    subType?: string
+  ) => {
+    setIsGenerating1808(true);
+    setCopiedGen(false);
+    try {
+      const res = await fetch('/api/ai-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'gm_generator',
+          generatorType,
+          generatorSubType: subType,
+          historicalPeriod: campaignHistoricalPeriod,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.generated) {
+          setGenOutput(data.generated);
+          return;
+        }
+      }
+      setGenOutput(generate1808GmOutput(generatorType, subType));
+    } catch {
+      setGenOutput(generate1808GmOutput(generatorType, subType));
+    } finally {
+      setIsGenerating1808(false);
+    }
+  };
 
   // Consultar Historiador IA
   const handleAskHistorian = async (e: React.FormEvent) => {
@@ -1054,70 +1104,248 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
             </div>
           )}
 
-          {/* ABA 2: CONSULTOR HISTÓRICO IA */}
+          {/* ABA 2: ASSISTENTE DO MESTRE & CONSULTOR HISTÓRICO IA */}
           {activeTab === 'historian' && (
             <div className="flex flex-col h-full space-y-3">
-              <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[400px] pr-1">
-                {historianChat.map((msg, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-3 rounded-xl text-xs leading-relaxed ${
-                      msg.role === 'gm'
-                        ? 'bg-obsidian-800 border border-gold-600/40 text-parchment-100 ml-4'
-                        : 'bg-obsidian-850 border border-obsidian-750 text-parchment-200 mr-4 font-serif'
-                    }`}
-                  >
-                    <div className="font-bold text-[10px] text-gold-400 uppercase tracking-wider mb-1">
-                      {msg.role === 'gm' ? 'Você (Mestre)' : 'Historiador da Coxia'}
+              {/* Sub-navegação entre Geradores Rápidos 1808 e Chat Historiador */}
+              <div className="grid grid-cols-2 gap-1.5 bg-obsidian-950 border border-obsidian-750 p-1 rounded-xl text-xs font-serif font-bold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAiSubMode('generators')}
+                  className={`py-1.5 px-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
+                    aiSubMode === 'generators'
+                      ? 'bg-gold-500 text-obsidian-950'
+                      : 'text-parchment-300 hover:bg-obsidian-850'
+                  }`}
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Geradores 1808</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAiSubMode('chat')}
+                  className={`py-1.5 px-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
+                    aiSubMode === 'chat'
+                      ? 'bg-gold-500 text-obsidian-950'
+                      : 'text-parchment-300 hover:bg-obsidian-850'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Chat Historiador</span>
+                </button>
+              </div>
+
+              {aiSubMode === 'generators' ? (
+                <div className="space-y-3 text-xs">
+                  {/* 1. Gerador de Nomes Oitocentistas */}
+                  <div className="bg-obsidian-850 border border-obsidian-750 p-3 rounded-xl space-y-2">
+                    <span className="font-serif font-bold text-gold-300 block">
+                      1. Nomes Oitocentistas (Rio &amp; Lisboa, 1808)
+                    </span>
+                    <div className="flex gap-2">
+                      <select
+                        value={genSocialClass}
+                        onChange={(e) => setGenSocialClass(e.target.value as SocialClass1808)}
+                        className="flex-1 bg-obsidian-900 border border-obsidian-700 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-gold-500"
+                      >
+                        <option value="nobreza">Nobreza &amp; Corte</option>
+                        <option value="clero">Clero &amp; Conventos</option>
+                        <option value="povo">Marinheiros &amp; Povo</option>
+                        <option value="estrangeiros">Estrangeiros &amp; Emissários</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isGenerating1808}
+                        onClick={() => handleRunGmGenerator('names', genSocialClass)}
+                        className="px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold shrink-0 disabled:opacity-50"
+                      >
+                        Gerar Nomes
+                      </button>
                     </div>
-                    <p className="whitespace-pre-line">{msg.text}</p>
-                    {msg.isSimulated && (
-                      <span className="block text-[9px] text-parchment-300/40 mt-1 italic">
-                        Resposta histórica de época (modo simulado)
+                  </div>
+
+                  {/* 2. Gerador de Locais de 1808 */}
+                  <div className="bg-obsidian-850 border border-obsidian-750 p-3 rounded-xl space-y-2">
+                    <span className="font-serif font-bold text-gold-300 block">
+                      2. Descrições Sensoriais de Locais (1808)
+                    </span>
+                    <div className="flex gap-2">
+                      <select
+                        value={genLocationKind}
+                        onChange={(e) => setGenLocationKind(e.target.value as LocationKind1808)}
+                        className="flex-1 bg-obsidian-900 border border-obsidian-700 rounded-lg px-2.5 py-1.5 text-parchment-100 focus:outline-none focus:border-gold-500"
+                      >
+                        <option value="cais">Cais / Porto</option>
+                        <option value="taverna">Taverna / Estalagem</option>
+                        <option value="corte">Salão da Corte</option>
+                        <option value="viela">Viela Colonial</option>
+                        <option value="convento">Igreja / Convento</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isGenerating1808}
+                        onClick={() => handleRunGmGenerator('location', genLocationKind)}
+                        className="px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold shrink-0 disabled:opacity-50"
+                      >
+                        Gerar Local
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3. Gerador de Ganchos de NPCs / Rumores */}
+                  <div className="bg-obsidian-850 border border-obsidian-750 p-3 rounded-xl flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-serif font-bold text-gold-300 block">
+                        3. Ganchos de NPCs &amp; Rumores
                       </span>
+                      <span className="text-[11px] text-parchment-300/75">
+                        Conspirações de alfândega, cifras e contatos na cidade.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isGenerating1808}
+                      onClick={() => handleRunGmGenerator('rumor')}
+                      className="px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-gold-500/60 text-gold-300 font-serif font-bold shrink-0 disabled:opacity-50"
+                    >
+                      Gerar Gancho
+                    </button>
+                  </div>
+
+                  {/* Resultado Gerado + Ações de 1 Clique */}
+                  {isGenerating1808 && (
+                    <div className="p-3 bg-obsidian-850 rounded-xl text-xs text-gold-400 font-serif animate-pulse text-center">
+                      Consultando almanaques do Rio de Janeiro e Lisboa (1808)...
+                    </div>
+                  )}
+
+                  {!isGenerating1808 && genOutput && (
+                    <div className="bg-obsidian-950 border border-gold-600/50 rounded-xl p-3.5 space-y-2.5 shadow-md">
+                      <span className="text-[11px] font-serif font-bold uppercase tracking-wider text-gold-400 block">
+                        {genOutput.title}
+                      </span>
+                      <p className="text-xs text-parchment-100 whitespace-pre-line leading-relaxed">
+                        {genOutput.content}
+                      </p>
+
+                      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-obsidian-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof navigator !== 'undefined') {
+                              navigator.clipboard.writeText(
+                                `${genOutput.title}\n\n${genOutput.content}`
+                              );
+                              setCopiedGen(true);
+                              setTimeout(() => setCopiedGen(false), 2000);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-obsidian-600 text-parchment-100 font-serif font-bold text-[11px] flex items-center gap-1"
+                        >
+                          {copiedGen ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                          <span>{copiedGen ? 'Copiado!' : 'Copiar'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const appended = `${gmNotesDraft ? `${gmNotesDraft.trimEnd()}\n\n` : ''}[${genOutput.title}]\n${genOutput.content}`;
+                            handleGmNotesChange(appended);
+                            setActiveTab('notes');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-gold-600/40 text-gold-300 font-serif font-bold text-[11px] flex items-center gap-1"
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>Enviar p/ Rascunho</span>
+                        </button>
+
+                        {genOutput.npcDraft && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNpcId(null);
+                              setNpcFormName(genOutput.npcDraft!.name);
+                              setNpcFormTitle(genOutput.npcDraft!.titleRole);
+                              setNpcFormAppearance(genOutput.npcDraft!.appearance);
+                              setNpcFormGoal(genOutput.npcDraft!.hiddenGoal);
+                              setNpcFormAvatar('');
+                              setActiveTab('npcs');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-[11px] flex items-center gap-1"
+                          >
+                            <Users className="w-3 h-3" />
+                            <span>Criar NPC</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[400px] pr-1">
+                    {historianChat.map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className={`p-3 rounded-xl text-xs leading-relaxed ${
+                          msg.role === 'gm'
+                            ? 'bg-obsidian-800 border border-gold-600/40 text-parchment-100 ml-4'
+                            : 'bg-obsidian-850 border border-obsidian-750 text-parchment-200 mr-4 font-serif'
+                        }`}
+                      >
+                        <div className="font-bold text-[10px] text-gold-400 uppercase tracking-wider mb-1">
+                          {msg.role === 'gm' ? 'Você (Mestre)' : 'Historiador da Coxia'}
+                        </div>
+                        <p className="whitespace-pre-line">{msg.text}</p>
+                        {msg.isSimulated && (
+                          <span className="block text-[9px] text-parchment-300/40 mt-1 italic">
+                            Resposta histórica de época (modo simulado)
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    {isLoadingHistorian && (
+                      <div className="p-3 bg-obsidian-850 rounded-xl text-xs text-gold-400 font-serif animate-pulse">
+                        Consultando anais do Tejo e documentos de 1808...
+                      </div>
                     )}
                   </div>
-                ))}
-                {isLoadingHistorian && (
-                  <div className="p-3 bg-obsidian-850 rounded-xl text-xs text-gold-400 font-serif animate-pulse">
-                    Consultando anais do Tejo e documentos de 1808...
+
+                  {/* Sugestões de Dúvidas Rápidas */}
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {['Moeda em 1808?', 'Como era o selo de cera?', 'Comida e água na travessia?'].map(
+                      (sug) => (
+                        <button
+                          key={sug}
+                          type="button"
+                          onClick={() => setHistorianQuery(sug)}
+                          className="px-2 py-1 text-[10px] bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300 rounded border border-obsidian-700 transition-colors"
+                        >
+                          {sug}
+                        </button>
+                      )
+                    )}
                   </div>
-                )}
-              </div>
 
-              {/* Sugestões de Dúvidas Rápidas */}
-              <div className="flex flex-wrap gap-1 pt-1">
-                {['Moeda em 1808?', 'Como era o selo de cera?', 'Comida e água na travessia?'].map(
-                  (sug) => (
+                  {/* Input de Pergunta */}
+                  <form onSubmit={handleAskHistorian} className="flex gap-2 pt-2 border-t border-obsidian-750">
+                    <input
+                      type="text"
+                      value={historianQuery}
+                      onChange={(e) => setHistorianQuery(e.target.value)}
+                      placeholder="Ex: Como se tratava um nobre fidalgo em 1808?"
+                      className="flex-1 bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-xs text-parchment-100 focus:outline-none focus:border-gold-500 placeholder-parchment-300/40"
+                    />
                     <button
-                      key={sug}
-                      type="button"
-                      onClick={() => setHistorianQuery(sug)}
-                      className="px-2 py-1 text-[10px] bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300 rounded border border-obsidian-700 transition-colors"
+                      type="submit"
+                      disabled={!historianQuery.trim() || isLoadingHistorian}
+                      className="px-3 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 rounded-lg font-serif font-bold text-xs shadow-gold-glow disabled:opacity-40"
                     >
-                      {sug}
+                      <Send className="w-4 h-4" />
                     </button>
-                  )
-                )}
-              </div>
-
-              {/* Input de Pergunta */}
-              <form onSubmit={handleAskHistorian} className="flex gap-2 pt-2 border-t border-obsidian-750">
-                <input
-                  type="text"
-                  value={historianQuery}
-                  onChange={(e) => setHistorianQuery(e.target.value)}
-                  placeholder="Ex: Como se tratava um nobre fidalgo em 1808?"
-                  className="flex-1 bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-xs text-parchment-100 focus:outline-none focus:border-gold-500 placeholder-parchment-300/40"
-                />
-                <button
-                  type="submit"
-                  disabled={!historianQuery.trim() || isLoadingHistorian}
-                  className="px-3 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 rounded-lg font-serif font-bold text-xs shadow-gold-glow disabled:opacity-40"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              </form>
+                  </form>
+                </>
+              )}
             </div>
           )}
 

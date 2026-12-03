@@ -31,6 +31,7 @@ import { TurnComposer } from '@/components/scene/TurnComposer';
 import { QuickRollPanel } from '@/components/scene/QuickRollPanel';
 import { DiceRoller3d6Modal, DiceRollPrefill } from '@/components/scene/DiceRoller3d6Modal';
 import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
+import { RecapModal } from '@/components/scene/RecapModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
 import { CharacterSheetCard } from '@/components/character/CharacterSheetCard';
 import { CharacterWizard } from '@/components/character/CharacterWizard';
@@ -44,7 +45,7 @@ import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { getSignatureSkill } from '@/lib/rules/catalogs';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { buildWhatsAppAlertText } from '@/lib/utils/whatsappAlert';
-import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle, Feather, Dices, Backpack, X } from 'lucide-react';
+import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle, Feather, Dices, Backpack, X, History } from 'lucide-react';
 
 export default function ChronicleRoomPage() {
   const params = useParams();
@@ -77,6 +78,7 @@ export default function ChronicleRoomPage() {
   const [dicePrefill, setDicePrefill] = useState<DiceRollPrefill | null>(null);
   const [showRollRequestModal, setShowRollRequestModal] = useState(false);
   const [showDiaryModal, setShowDiaryModal] = useState(false);
+  const [showRecapModal, setShowRecapModal] = useState(false);
   const [showLiveSheetDrawer, setShowLiveSheetDrawer] = useState(false);
   const [whatsappCopied, setWhatsappCopied] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
@@ -1099,6 +1101,17 @@ export default function ChronicleRoomPage() {
 
                   <button
                     type="button"
+                    onClick={() => setShowRecapModal(true)}
+                    className="px-2.5 sm:px-3 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-500/50 text-gold-300 text-[11px] font-serif font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                    title="Gerar resumo estruturado do que aconteceu recentemente"
+                  >
+                    <History className="w-3.5 h-3.5 text-gold-400" />
+                    <span className="hidden sm:inline">Resumir o que perdi</span>
+                    <span className="sm:hidden">Recap</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={async () => {
                       const allChaps = await repo.getChapters(campaignId);
                       setChapters(allChaps);
@@ -1449,6 +1462,16 @@ export default function ChronicleRoomPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Resumo Automático ("Resumir o que perdi") */}
+      <RecapModal
+        isOpen={showRecapModal}
+        onClose={() => setShowRecapModal(false)}
+        campaign={campaign}
+        chapter={chapter}
+        entries={sceneEntries}
+        clues={clues}
+      />
 
       {/* Rolador 3d6 */}
       <DiceRoller3d6Modal

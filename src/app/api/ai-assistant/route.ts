@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  buildDeterministicRecap,
+  generate1808GmOutput,
+  RecapContextPayload,
+} from '@/lib/ai/generators1808';
 
 interface AIAssistantRequestBody {
-  mode: 'historian' | 'handout' | 'npc_helper';
-  prompt: string;
+  mode: 'historian' | 'handout' | 'npc_helper' | 'recap' | 'gm_generator';
+  prompt?: string;
   historicalPeriod?: string;
   npcContext?: {
     name: string;
@@ -10,12 +15,191 @@ interface AIAssistantRequestBody {
     goal: string;
     limit: string;
   };
+  recapContext?: RecapContextPayload;
+  generatorType?: 'names' | 'location' | 'rumor';
+  generatorSubType?: string;
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body: AIAssistantRequestBody = await req.json();
-    const { mode, prompt, historicalPeriod = '1808 (A Fuga da Corte Portuguesa para o Brasil)', npcContext } = body;
+    const {
+      mode,
+      prompt = '',
+      historicalPeriod = '1808 (A Fuga da Corte Portuguesa para o Brasil)',
+      npcContext,
+      recapContext,
+      generatorType = 'names',
+      generatorSubType,
+    } = body;
+
+    if (mode === 'recap' && recapContext) {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (apiKey) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+          const turnsPreview = recapContext.entries
+            .slice(-15)
+            .map(
+              (e) =>
+                `- ${e.characterName || e.authorName} (${e.type}${
+                  e.diceTotal !== undefined ? `, total ${e.diceTotal}` : ''
+                }): ${e.textContent}`
+            )
+            .join('\n');
+          const cluesPreview = recapContext.publicClues
+            .map((c) => `- ${c.title} [${c.category}]: ${c.content}`)
+            .join('\n');
+
+          const geminiRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `Resuma de forma objetiva e atmosférica (em português) o estado atual desta crônica de RPG histórico (${historicalPeriod}) para um jogador que ficou dias sem acessar.
+Responda EXCLUSIVAMENTE em JSON válido:
+{
+  "whatHappened": ["tópico curto 1", "tópico curto 2", "..."],
+  "cluesDiscovered": ["pista ou descoberta 1", "..."],
+  "currentSituation": "1 ou 2 frases resumindo o momento exato atual da cena"
+}
+
+Crônica: ${recapContext.campaignTitle} | Capítulo: ${recapContext.chapterTitle}
+Abertura: ${recapContext.openingNarrative || ''}
+Últimos turnos públicos:
+${turnsPreview || '(Sem turnos recentes)'}
+Pistas no Mural Público:
+${cluesPreview || '(Nenhuma pista pública ainda)'}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.4,
+                maxOutputTokens: 700,
+                responseMimeType: 'application/json',
+              },
+            }),
+          });
+
+          if (geminiRes.ok) {
+            const data = await geminiRes.json();
+            const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (generatedText) {
+              const parsed = JSON.parse(generatedText);
+              if (Array.isArray(parsed.whatHappened) && parsed.currentSituation) {
+                return NextResponse.json({
+                  recap: {
+                    whatHappened: parsed.whatHappened,
+                    cluesDiscovered: Array.isArray(parsed.cluesDiscovered)
+                      ? parsed.cluesDiscovered
+                      : [],
+                    currentSituation: String(parsed.currentSituation),
+                  },
+                  isSimulated: false,
+                });
+              }
+            }
+          }
+        } catch {
+          // Fallback determinístico logo abaixo
+        }
+      }
+
+      return NextResponse.json({
+        recap: buildDeterministicRecap(recapContext),
+        isSimulated: true,
+      });
+    }
+
+    if (mode === 'recap') {
+      return NextResponse.json(
+        { error: 'Contexto de resumo ausente.' },
+        { status: 400 }
+      );
+    }
+
+    if (mode === 'gm_generator') {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (apiKey) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+          const promptDesc =
+            generatorType === 'names'
+              ? `Gere 3 nomes oitocentistas verossímeis para o Brasil/Lisboa de 1808 na classe social "${generatorSubType || 'nobreza'}", com ocupação e aparência breve.`
+              : generatorType === 'location'
+              ? `Gere uma descrição sensorial curta (máx 4 linhas) de um local histórico de 1808 do tipo "${generatorSubType || 'cais'}" no Rio de Janeiro ou Lisboa.`
+              : `Gere 1 gancho de rumor investigativo curto para uma mesa de RPG em 1808 com ligação a um NPC suspeito.`;
+
+          const geminiRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `Você é um assistente histórico de RPG ambientado em ${historicalPeriod}. ${promptDesc}
+Responda em JSON válido:
+{
+  "title": "Título curto",
+  "content": "Texto pronto para o Mestre usar ou copiar",
+  "npcName": "Nome sugerido opcional (se aplicável)",
+  "npcRole": "Ocupação opcional",
+  "npcAppearance": "Aparência breve opcional",
+  "npcGoal": "Objetivo secreto curto opcional"
+}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.8,
+                maxOutputTokens: 500,
+                responseMimeType: 'application/json',
+              },
+            }),
+          });
+
+          if (geminiRes.ok) {
+            const data = await geminiRes.json();
+            const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (generatedText) {
+              const parsed = JSON.parse(generatedText);
+              if (parsed.title && parsed.content) {
+                return NextResponse.json({
+                  generated: {
+                    title: String(parsed.title),
+                    content: String(parsed.content),
+                    npcDraft: parsed.npcName
+                      ? {
+                          name: String(parsed.npcName),
+                          titleRole: String(parsed.npcRole || 'Figura de 1808'),
+                          appearance: String(parsed.npcAppearance || ''),
+                          hiddenGoal: String(parsed.npcGoal || ''),
+                        }
+                      : undefined,
+                  },
+                  isSimulated: false,
+                });
+              }
+            }
+          }
+        } catch {
+          // Fallback determinístico logo abaixo
+        }
+      }
+
+      return NextResponse.json({
+        generated: generate1808GmOutput(generatorType, generatorSubType),
+        isSimulated: true,
+      });
+    }
 
     if (!prompt || !prompt.trim()) {
       return NextResponse.json({ error: 'O prompt não pode ser vazio.' }, { status: 400 });
