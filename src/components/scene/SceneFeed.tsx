@@ -353,6 +353,12 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
                     <span>{subSceneObj.name}</span>
                   </span>
                 )}
+                {entry.diceRoll?.rollMode === 'integrated' && (
+                  <span className="hidden sm:inline-flex items-center gap-1 bg-gold-500/15 border border-gold-500/40 text-gold-300 text-[10px] font-serif font-bold px-2 py-0.5 rounded-full">
+                    <Dices className="w-2.5 h-2.5" />
+                    <span>Ação + 3d6</span>
+                  </span>
+                )}
                 {isWhisper && (
                   <span className="bg-crimson-900/80 border border-crimson-500/70 text-crimson-200 text-[10px] font-serif font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
                     <Lock className="w-2.5 h-2.5" />

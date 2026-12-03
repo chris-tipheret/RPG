@@ -40,6 +40,7 @@ import { CreateClueModal } from '@/components/gm/CreateClueModal';
 import { RollRequestModal } from '@/components/gm/RollRequestModal';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { getSignatureSkill } from '@/lib/rules/catalogs';
+import { getTierDescription } from '@/lib/dice/roll3d6';
 import { buildWhatsAppAlertText } from '@/lib/utils/whatsappAlert';
 import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle } from 'lucide-react';
 
@@ -383,6 +384,46 @@ export default function ChronicleRoomPage() {
     });
 
     setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
+  };
+
+  // Publicar Ação Descrita + Rolagem 3d6 Integrada em um único card no Feed Central
+  const handleSendActionWithRoll = async (payload: {
+    textContent: string;
+    diceRoll: DiceRoll3d6;
+    breathSpent: number;
+    audioDataUrl?: string;
+    audioDurationSec?: number;
+    transcript?: string;
+  }) => {
+    if (!chapter) return;
+
+    const newEntry = await repo.createSceneEntry({
+      chapterId: chapter.id,
+      subSceneId: selectedSubSceneId !== 'all' ? selectedSubSceneId : undefined,
+      authorRole: activeSession.role,
+      authorId: activeSession.playerId,
+      authorName: activeSession.playerName,
+      characterName: activeSession.characterName,
+      type: 'dice_roll',
+      textContent: payload.textContent,
+      audioDataUrl: payload.audioDataUrl,
+      audioDurationSec: payload.audioDurationSec,
+      transcript: payload.transcript,
+      diceRoll: payload.diceRoll,
+    });
+
+    setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
+
+    if (activeCharacter && payload.breathSpent > 0) {
+      const nextBreath = Math.max(0, (activeCharacter.breathCurrent ?? 3) - payload.breathSpent);
+      const updatedChar = await repo.updateCharacter(activeCharacter.id, {
+        breathCurrent: nextBreath,
+      });
+      setCharacters((prev) => prev.map((c) => (c.id === updatedChar.id ? updatedChar : c)));
+    }
+
+    const tierMeta = getTierDescription(payload.diceRoll.tier);
+    showToast(`Ação publicada • ${tierMeta.label}: ${payload.diceRoll.total}`);
   };
 
   // Confirmar Rolagem 3d6 e postar no feed (descontando Fôlego gasto e resolvendo pedido do Mestre se houver)
@@ -1034,17 +1075,14 @@ export default function ChronicleRoomPage() {
                 </div>
               )}
 
-              {/* Compositor de Turno (Voz, Texto, Sussurros) */}
+              {/* Compositor de Turno (Ação + Rolagem 3d6 Integrada, Voz e Sussurros) */}
               <TurnComposer
                 campaignId={campaignId}
                 activeSession={activeSession}
                 activeCharacter={activeCharacter}
                 availableCharacters={characters}
                 onSendTurn={handleSendTurn}
-                onOpenDiceRoller={() => {
-                  setDicePrefill(null);
-                  setShowDiceModal(true);
-                }}
+                onSendActionWithRoll={handleSendActionWithRoll}
                 onOpenRollRequest={() => setShowRollRequestModal(true)}
               />
 

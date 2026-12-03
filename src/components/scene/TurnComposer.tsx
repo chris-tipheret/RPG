@@ -1,7 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ActiveUserSession, Character, RoleType } from '@/types/game';
+import {
+  AbilityId,
+  ActiveUserSession,
+  Character,
+  DiceRoll3d6,
+  SkillId,
+} from '@/types/game';
+import { execute3d6Roll } from '@/lib/dice/roll3d6';
+import {
+  ABILITIES_CATALOG,
+  SKILLS_CATALOG,
+  getAbilityMeta,
+  getSkillMeta,
+} from '@/lib/rules/catalogs';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { AudioRecorder } from './AudioRecorder';
 import { AudioPlayer } from './AudioPlayer';
@@ -12,7 +25,13 @@ import {
   Lock,
   Globe,
   Sparkles,
+  Flame,
+  ShieldCheck,
+  AlertTriangle,
+  Feather,
 } from 'lucide-react';
+
+const MIN_ACTION_CHARS = 5;
 
 interface TurnComposerProps {
   campaignId?: string;
@@ -27,7 +46,14 @@ interface TurnComposerProps {
     transcript?: string;
     recipientIds?: string[];
   }) => Promise<void>;
-  onOpenDiceRoller: () => void;
+  onSendActionWithRoll: (payload: {
+    textContent: string;
+    diceRoll: DiceRoll3d6;
+    breathSpent: number;
+    audioDataUrl?: string;
+    audioDurationSec?: number;
+    transcript?: string;
+  }) => Promise<void>;
   onOpenRollRequest?: () => void;
 }
 
@@ -37,7 +63,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
   activeCharacter,
   availableCharacters,
   onSendTurn,
-  onOpenDiceRoller,
+  onSendActionWithRoll,
   onOpenRollRequest,
 }) => {
   const [text, setText] = useState('');
@@ -50,18 +76,56 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
   const [isWhisper, setIsWhisper] = useState(false);
   const [whisperRecipientId, setWhisperRecipientId] = useState<string>('gm');
   const [isSending, setIsSending] = useState(false);
+  const [isRollingAction, setIsRollingAction] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  const handleSend = async () => {
-    if (!text.trim() && !audioAttachment) return;
+  // Estado da Rolagem 3d6 Integrada à Ação
+  const [selectedAbility, setSelectedAbility] = useState<AbilityId>('perspicacia');
+  const [selectedSkill, setSelectedSkill] = useState<SkillId | 'none'>('none');
+  const [situationalMod, setSituationalMod] = useState<number>(0);
+  const [useQuality, setUseQuality] = useState(false);
+  const [spendBreath, setSpendBreath] = useState(false);
+
+  const trimmedText = text.trim();
+  const charsMissing = Math.max(0, MIN_ACTION_CHARS - trimmedText.length);
+  const canRollAction = trimmedText.length >= MIN_ACTION_CHARS;
+
+  const breathAvailable = activeCharacter?.breathCurrent ?? 0;
+  const abilityBonus = activeCharacter?.abilities?.[selectedAbility] ?? 0;
+  const skillBonus =
+    selectedSkill !== 'none' ? (activeCharacter?.skills?.[selectedSkill] ?? 0) : 0;
+  const conditionCount = activeCharacter?.conditions?.length ?? 0;
+  const conditionPenalty = -Math.min(3, conditionCount);
+  const qualityBonus = useQuality ? 1 : 0;
+  const breathBonus = spendBreath && breathAvailable >= 1 ? 1 : 0;
+  const netModifier =
+    abilityBonus + skillBonus + qualityBonus + breathBonus + conditionPenalty + situationalMod;
+
+  const formatSigned = (val: number) => (val > 0 ? `+${val}` : `${val}`);
+
+  const resetForm = () => {
+    setText('');
+    setAudioAttachment(null);
+    setTranscript('');
+    setIsWhisper(false);
+    setSituationalMod(0);
+    setUseQuality(false);
+    setSpendBreath(false);
+  };
+
+  // Envio apenas narrativa / áudio / sussurro (sem rolagem)
+  const handleSendNarrativeOnly = async () => {
+    if (!trimmedText && !audioAttachment) return;
 
     setIsSending(true);
     setSendError(null);
     try {
-      getAtmosphereEngine().playQuillScratch();
+      try {
+        getAtmosphereEngine().playQuillScratch();
+      } catch {}
       await onSendTurn({
         textContent:
-          text.trim() ||
+          trimmedText ||
           (audioAttachment
             ? `[Turno em áudio enviado por ${
                 activeSession.characterName || activeSession.playerName
@@ -74,11 +138,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
         recipientIds: isWhisper ? [whisperRecipientId] : undefined,
       });
 
-      // Limpar formulário
-      setText('');
-      setAudioAttachment(null);
-      setTranscript('');
-      setIsWhisper(false);
+      resetForm();
     } catch (e) {
       console.error('Erro ao enviar turno:', e);
       setSendError('Não foi possível enviar o turno. Tente novamente.');
@@ -87,8 +147,85 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
     }
   };
 
+  // Executa 3d6 e publica Descrição da Ação + Rolagem juntos no Feed Central
+  const handleRollAndSendAction = async () => {
+    if (!canRollAction || isSending || isRollingAction || isWhisper) return;
+
+    setIsRollingAction(true);
+    setSendError(null);
+
+    try {
+      try {
+        getAtmosphereEngine().playDiceRollSound();
+      } catch {}
+
+      const abilityLabel = getAbilityMeta(selectedAbility).name;
+      const skillLabel =
+        selectedSkill !== 'none' ? ` + ${getSkillMeta(selectedSkill).name}` : '';
+      const shortIntent = `${abilityLabel}${skillLabel}`;
+
+      const roll = execute3d6Roll({
+        intent: shortIntent,
+        abilityId: selectedAbility,
+        abilityBonus,
+        skillId: selectedSkill !== 'none' ? selectedSkill : undefined,
+        skillBonus,
+        qualityBonus,
+        breathSpentBefore: breathBonus > 0,
+        conditionPenalty,
+        situationalMod,
+      });
+
+      roll.rollMode = 'integrated';
+
+      await new Promise((resolve) => setTimeout(resolve, 420));
+
+      try {
+        getAtmosphereEngine().playDiceRevealSound(roll.tier);
+      } catch {}
+
+      await onSendActionWithRoll({
+        textContent: trimmedText,
+        diceRoll: roll,
+        breathSpent: breathBonus,
+        audioDataUrl: audioAttachment?.url,
+        audioDurationSec: audioAttachment?.duration,
+        transcript: transcript.trim() || undefined,
+      });
+
+      resetForm();
+    } catch (e) {
+      console.error('Erro ao publicar ação com rolagem:', e);
+      setSendError('Não foi possível publicar a ação com rolagem. Tente novamente.');
+    } finally {
+      setIsRollingAction(false);
+    }
+  };
+
   return (
     <div className="bg-obsidian-900 border border-obsidian-600 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-3">
+      {/* Cabeçalho do Compositor de Ação */}
+      <div className="flex items-center justify-between gap-2 border-b border-obsidian-750 pb-2">
+        <label
+          htmlFor="scene-action-textarea"
+          className="text-xs font-serif font-bold text-gold-300 flex items-center gap-1.5"
+        >
+          <Feather className="w-3.5 h-3.5 text-gold-400" />
+          <span>
+            {activeSession.role === 'gm'
+              ? 'Narração do Mestre na Cena'
+              : 'Descrição da Ação na Cena'}
+          </span>
+        </label>
+        <span
+          className={`text-[10px] font-mono ${
+            canRollAction ? 'text-emerald-400' : 'text-parchment-300/60'
+          }`}
+        >
+          {trimmedText.length}/{MIN_ACTION_CHARS}+ caracteres
+        </span>
+      </div>
+
       {/* Gravador de Áudio Expansível */}
       {showAudioRecorder && (
         <AudioRecorder
@@ -114,7 +251,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             <button
               type="button"
               onClick={() => setAudioAttachment(null)}
-              className="text-crimson-400 hover:text-crimson-300 text-xs px-2 py-0.5 rounded"
+              className="text-crimson-400 hover:text-red-300 text-xs px-2 py-0.5 rounded"
             >
               Remover
             </button>
@@ -124,25 +261,26 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
       )}
 
       {sendError && (
-        <div className="text-xs text-crimson-300 bg-crimson-950/70 border border-crimson-700/70 rounded-lg px-3 py-2">
+        <div className="text-xs text-red-200 bg-crimson-950/70 border border-crimson-700/70 rounded-lg px-3 py-2">
           {sendError}
         </div>
       )}
 
-      {/* Campo de Texto Principal */}
+      {/* Campo de Descrição da Ação */}
       <div className="relative">
         <textarea
+          id="scene-action-textarea"
           rows={3}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={
             activeSession.role === 'gm'
               ? 'Descreva os desdobramentos da cena, o ranger da nau ou a reação dos guardas...'
-              : `O que ${
+              : `Descreva primeiro o que ${
                   activeSession.characterName || 'seu personagem'
-                } faz, diz ou examina na penumbra dos conveses?`
+                } faz, examina ou tenta realizar na cena...`
           }
-          className="w-full bg-obsidian-850 border border-obsidian-750 focus:border-gold-500 rounded-xl p-3 text-xs sm:text-sm text-parchment-100 placeholder-parchment-300/40 resize-none focus:outline-none leading-relaxed"
+          className="w-full bg-obsidian-850 border border-obsidian-700 focus:border-gold-500 rounded-xl p-3 text-xs sm:text-sm text-parchment-100 placeholder-parchment-300/40 resize-y focus:outline-none leading-relaxed"
         />
       </div>
 
@@ -159,27 +297,157 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
         </div>
       )}
 
-      {/* Barra de Ferramentas Inferior */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-obsidian-750">
-        {/* Lado Esquerdo: Ações Rápidas (3d6, Gravar Áudio, Sussurro) */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Botão Rolar 3d6 */}
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                getAtmosphereEngine().playSuspenseTone();
-              } catch (e) {}
-              onOpenDiceRoller();
-            }}
-            className="flex items-center gap-1 px-2.5 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-600/40 text-gold-400 text-xs rounded-lg transition-colors font-serif"
-            title="Abrir rolador de ação 3d6 com especialidade"
-          >
-            <Dices className="w-3.5 h-3.5" />
-            <span>Rolar 3d6</span>
-          </button>
+      {/* Painel Integrado de Rolagem 3d6 */}
+      <div className="bg-obsidian-950/70 border border-gold-600/35 rounded-xl p-2.5 sm:p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-serif font-bold text-gold-300 flex items-center gap-1.5">
+            <Dices className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+            <span>Teste 3d6 Integrado à Ação</span>
+          </span>
+          <span className="text-[11px] font-mono font-bold text-gold-300 bg-obsidian-900 border border-gold-600/40 px-2 py-0.5 rounded-md">
+            Fórmula: 3d6 {netModifier >= 0 ? `+ ${netModifier}` : `- ${Math.abs(netModifier)}`}
+          </span>
+        </div>
 
-          {/* Botão Solicitar Teste 3d6 (Apenas Mestre) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label className="block text-[10px] font-serif text-parchment-300/80 mb-1">
+              Habilidade Base
+            </label>
+            <select
+              value={selectedAbility}
+              onChange={(e) => setSelectedAbility(e.target.value as AbilityId)}
+              className="w-full bg-obsidian-900 border border-obsidian-700 rounded-lg px-2 py-1.5 text-xs text-parchment-100 focus:outline-none focus:border-gold-500"
+            >
+              {ABILITIES_CATALOG.map((ab) => {
+                const val = activeCharacter?.abilities?.[ab.id] ?? 0;
+                return (
+                  <option key={ab.id} value={ab.id}>
+                    {ab.name} ({formatSigned(val)})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-serif text-parchment-300/80 mb-1">
+              Perícia (opcional)
+            </label>
+            <select
+              value={selectedSkill}
+              onChange={(e) => setSelectedSkill(e.target.value as SkillId | 'none')}
+              className="w-full bg-obsidian-900 border border-obsidian-700 rounded-lg px-2 py-1.5 text-xs text-parchment-100 focus:outline-none focus:border-gold-500"
+            >
+              <option value="none">Sem perícia (0)</option>
+              {SKILLS_CATALOG.map((sk) => {
+                const val = activeCharacter?.skills?.[sk.id] ?? 0;
+                return (
+                  <option key={sk.id} value={sk.id}>
+                    {sk.name} ({val > 0 ? `+${val}` : '0'})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-serif text-parchment-300/80 mb-1">
+              Mod. Situacional (-2 a +2)
+            </label>
+            <div className="grid grid-cols-5 gap-1 bg-obsidian-900 border border-obsidian-700 rounded-lg p-1">
+              {[-2, -1, 0, 1, 2].map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setSituationalMod(val)}
+                  className={`py-1 rounded text-[11px] font-mono font-bold transition-colors ${
+                    situationalMod === val
+                      ? 'bg-gold-500 text-obsidian-950'
+                      : 'text-parchment-300 hover:bg-obsidian-800'
+                  }`}
+                >
+                  {formatSigned(val)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Modificadores opcionais da ficha */}
+        {activeCharacter && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {activeCharacter.qualities && activeCharacter.qualities.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setUseQuality((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors ${
+                  useQuality
+                    ? 'bg-gold-500/20 border-gold-400 text-gold-300 font-bold'
+                    : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3" />
+                <span>Qualidade (+1)</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={breathAvailable < 1}
+              onClick={() => setSpendBreath((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                spendBreath
+                  ? 'bg-emerald-950/70 border-emerald-500 text-emerald-300 font-bold'
+                  : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+              }`}
+              title={
+                breathAvailable < 1
+                  ? 'Sem Fôlego disponível no capítulo'
+                  : 'Gastar 1 ponto de Fôlego para ganhar +1 na rolagem'
+              }
+            >
+              <Flame className="w-3 h-3" />
+              <span>Gastar Fôlego +1 ({breathAvailable}/{activeCharacter.breathMax ?? 3})</span>
+            </button>
+
+            {conditionPenalty < 0 && (
+              <span className="px-2 py-1 rounded-lg bg-crimson-950/60 border border-crimson-700/60 text-[10px] font-mono text-red-300 flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" />
+                <span>Condições: {conditionPenalty}</span>
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Trava visual explícita quando não há descrição suficiente */}
+        {!canRollAction && (
+          <div className="flex items-center gap-2 text-[11px] text-amber-300 bg-amber-950/40 border border-amber-700/50 rounded-lg px-2.5 py-1.5 font-sans">
+            <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>
+              {trimmedText.length === 0
+                ? 'Descreva sua ação acima para liberar a rolagem 3d6.'
+                : `Escreva mais ${charsMissing} caractere${
+                    charsMissing === 1 ? '' : 's'
+                  } na descrição da ação para liberar a rolagem.`}
+            </span>
+          </div>
+        )}
+
+        {canRollAction && isWhisper && (
+          <div className="flex items-center gap-2 text-[11px] text-red-200 bg-crimson-950/50 border border-crimson-700/60 rounded-lg px-2.5 py-1.5 font-sans">
+            <Lock className="w-3.5 h-3.5 text-crimson-400 shrink-0" />
+            <span>
+              A ação com rolagem 3d6 vai para o Feed Central; desative &ldquo;Sussurro&rdquo; para rolar e enviar.
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Barra Inferior de Ações */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-obsidian-750">
+        {/* Lado Esquerdo: Pedir Teste (GM), Áudio, Sussurro */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {activeSession.role === 'gm' && onOpenRollRequest && (
             <button
               type="button"
@@ -199,7 +467,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             onClick={() => setShowAudioRecorder(!showAudioRecorder)}
             className={`flex items-center gap-1 px-2.5 py-1.5 border text-xs rounded-lg transition-colors font-serif ${
               audioAttachment || showAudioRecorder
-                ? 'bg-crimson-900/60 border-crimson-600 text-crimson-300'
+                ? 'bg-crimson-900/60 border-crimson-600 text-red-200'
                 : 'bg-obsidian-800 hover:bg-obsidian-750 border-obsidian-700 text-parchment-300'
             }`}
             title="Gravar áudio curto de interpretação (máx. 60s)"
@@ -214,7 +482,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
               type="button"
               onClick={() => setIsWhisper(!isWhisper)}
               className={`p-1 rounded flex items-center gap-1 ${
-                isWhisper ? 'text-crimson-400 font-bold' : 'text-parchment-300/60'
+                isWhisper ? 'text-crimson-400 font-bold' : 'text-parchment-300/70'
               }`}
               title="Alternar entre público no feed e sussurro privado"
             >
@@ -226,7 +494,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
               <select
                 value={whisperRecipientId}
                 onChange={(e) => setWhisperRecipientId(e.target.value)}
-                className="bg-obsidian-850 text-parchment-200 text-[11px] rounded px-1.5 py-0.5 border border-obsidian-600 focus:outline-none"
+                className="bg-obsidian-850 text-parchment-200 text-[11px] rounded px-1.5 py-0.5 border border-obsidian-600 focus:outline-none max-w-[120px]"
               >
                 {activeSession.role !== 'gm' && <option value="gm">Mestre (Privado)</option>}
                 {availableCharacters
@@ -241,16 +509,34 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
           </div>
         </div>
 
-        {/* Lado Direito: Botão Enviar Turno */}
-        <button
-          type="button"
-          onClick={handleSend}
-          disabled={isSending || (!text.trim() && !audioAttachment)}
-          className="px-4 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-gold-glow disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
-        >
-          <span>{isSending ? 'Enviando...' : 'Publicar Turno'}</span>
-          <Send className="w-3.5 h-3.5" />
-        </button>
+        {/* Lado Direito: Apenas Narrativa OU Rolar e Enviar Ação */}
+        <div className="flex flex-wrap items-center gap-2 ml-auto w-full sm:w-auto justify-end">
+          <button
+            type="button"
+            onClick={handleSendNarrativeOnly}
+            disabled={isSending || isRollingAction || (!trimmedText && !audioAttachment)}
+            className="px-3 py-2 bg-obsidian-800 hover:bg-obsidian-700 border border-obsidian-600 text-parchment-200 font-serif font-semibold text-xs rounded-xl flex items-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Publicar narrativa ou áudio sem rolar dados"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>{isSending ? 'Publicando...' : 'Só Narrativa'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRollAndSendAction}
+            disabled={!canRollAction || isSending || isRollingAction || isWhisper}
+            className="px-3.5 py-2 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-gold-glow disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
+            title={
+              !canRollAction
+                ? 'Descreva sua ação acima (mín. 5 caracteres) para liberar a rolagem'
+                : 'Executar 3d6 e publicar a ação com o resultado direto no Feed Central'
+            }
+          >
+            <Dices className={`w-3.5 h-3.5 ${isRollingAction ? 'animate-spin' : ''}`} />
+            <span>{isRollingAction ? 'Rolando 3d6...' : 'Rolar e Enviar Ação'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

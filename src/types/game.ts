@@ -122,6 +122,8 @@ export interface DiceRoll3d6 {
   isNaturalExtreme?: 'disaster' | 'critical' | null;
   isTriple?: boolean;
   tripleInsight?: string;
+  rollMode?: 'integrated' | 'quick';
+  quickLabel?: string;
 }
 
 export interface Campaign {
