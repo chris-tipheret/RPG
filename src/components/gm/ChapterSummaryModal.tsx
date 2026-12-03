@@ -240,7 +240,7 @@ _Registrado com tinta ferrogálica nos anais da nau capitânia Príncipe Real._`
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+    <div className="fixed inset-0 z-[115] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
       <div className="bg-parchment-100 text-parchment-900 border-4 border-parchment-300 rounded-2xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto font-serif">
         {/* Cabeçalho do Pergaminho */}
         <div className="flex items-start justify-between border-b-2 border-parchment-300 pb-3">

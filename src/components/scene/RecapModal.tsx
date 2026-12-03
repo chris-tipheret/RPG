@@ -132,7 +132,7 @@ export const RecapModal: React.FC<RecapModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}

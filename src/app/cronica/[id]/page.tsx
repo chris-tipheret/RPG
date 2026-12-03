@@ -1436,7 +1436,7 @@ export default function ChronicleRoomPage() {
       {showLiveSheetDrawer && (
         <div
           onClick={() => setShowLiveSheetDrawer(false)}
-          className="xl:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2.5 sm:p-4 animate-in fade-in"
+          className="xl:hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2.5 sm:p-4 animate-in fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}

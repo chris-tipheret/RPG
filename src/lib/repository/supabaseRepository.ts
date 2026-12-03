@@ -52,7 +52,38 @@ function mapChapter(row: any): Chapter {
   };
 }
 
+function readLiveSheetFallback(charId: string): {
+  woundsCurrent?: number;
+  woundsMax?: number;
+  inventory?: Character['inventory'];
+} {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(`dossie1808_live_sheet_${charId}`);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLiveSheetFallback(charId: string, updates: Partial<Character>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const prev = readLiveSheetFallback(charId);
+    const next = {
+      woundsCurrent: updates.woundsCurrent ?? prev.woundsCurrent,
+      woundsMax: updates.woundsMax ?? prev.woundsMax,
+      inventory: updates.inventory ?? prev.inventory,
+    };
+    localStorage.setItem(`dossie1808_live_sheet_${charId}`, JSON.stringify(next));
+  } catch {}
+}
+
 function mapCharacter(row: any): Character {
+  const hasDbLiveCols =
+    row.wounds_current !== undefined || row.inventory !== undefined;
+  const fallback = hasDbLiveCols ? {} : readLiveSheetFallback(row.id);
+
   return {
     id: row.id,
     campaignId: row.campaign_id,
@@ -76,9 +107,15 @@ function mapCharacter(row: any): Character {
     flaws: row.flaws || [],
     breathCurrent: Number(row.breath_current ?? 3),
     breathMax: Number(row.breath_max ?? 3),
-    woundsCurrent: Number(row.wounds_current ?? 0),
-    woundsMax: Number(row.wounds_max ?? 3),
-    inventory: Array.isArray(row.inventory) ? row.inventory : [],
+    woundsCurrent: Number(
+      row.wounds_current ?? fallback.woundsCurrent ?? 0
+    ),
+    woundsMax: Number(row.wounds_max ?? fallback.woundsMax ?? 3),
+    inventory: Array.isArray(row.inventory)
+      ? row.inventory
+      : Array.isArray(fallback.inventory)
+      ? fallback.inventory
+      : [],
     conditions: row.conditions || [],
   };
 }
@@ -731,6 +768,7 @@ export class SupabaseRepository implements IChronicleRepository {
       error &&
       (error.message.includes('wounds_') || error.message.includes('inventory'))
     ) {
+      saveLiveSheetFallback(id, updates);
       const fallbackPayload = { ...payload };
       delete fallbackPayload.wounds_current;
       delete fallbackPayload.wounds_max;

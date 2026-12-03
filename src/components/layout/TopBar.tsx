@@ -102,7 +102,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Lado Direito: Role Switcher + Clima + Painel do Mestre */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Indicador de Sincronização em Tempo Real */}
           <button
             type="button"
@@ -304,10 +304,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <UserCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <div className="text-left flex flex-col items-start leading-tight">
-                  <span className="text-[9px] sm:text-[10px] text-gold-400 uppercase tracking-wider font-semibold">
+                  <span className="hidden sm:block text-[10px] text-gold-400 uppercase tracking-wider font-semibold">
                     {activeSession.role === 'gm' ? 'Narrador' : 'Jogador'}
                   </span>
-                  <span className="max-w-[68px] sm:max-w-[140px] truncate text-parchment-100 font-serif text-[11px] sm:text-xs">
+                  <span className="max-w-[58px] sm:max-w-[140px] truncate text-parchment-100 font-serif text-[11px] sm:text-xs">
                     {activeSession.characterName || activeSession.playerName}
                   </span>
                   {userEmail && (
