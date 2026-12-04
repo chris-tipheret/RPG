@@ -35,6 +35,7 @@ export interface IChronicleRepository {
   getCampaignByInviteCode(code: string): Promise<Campaign | null>;
   createCampaign(campaign: Omit<Campaign, 'id' | 'createdAt'>): Promise<Campaign>;
   updateCampaign(id: string, updates: Partial<Campaign>): Promise<Campaign>;
+  deleteCampaign?(id: string): Promise<void>;
   getSnapshot(campaignId: string): Promise<ChronicleSnapshot | null>;
 
   // Capítulos & Relógio do Mundo

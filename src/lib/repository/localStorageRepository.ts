@@ -161,6 +161,31 @@ export class LocalStorageRepository implements IChronicleRepository {
     return updated;
   }
 
+  async deleteCampaign(id: string): Promise<void> {
+    const store = this.getStore();
+    delete store.campaigns[id];
+    for (const [chapId, chap] of Object.entries(store.chapters)) {
+      if (chap.campaignId === id) {
+        delete store.chapters[chapId];
+        delete store.sceneEntries[chapId];
+        if (store.subScenes) delete store.subScenes[chapId];
+      }
+    }
+    for (const [charId, char] of Object.entries(store.characters)) {
+      if (char.campaignId === id) {
+        delete store.characters[charId];
+      }
+    }
+    delete store.clues[id];
+    delete store.stickyNotes[id];
+    delete store.boardConnections[id];
+    delete store.codexEntries[id];
+    delete store.offGameMessages[id];
+    if (store.npcs) delete store.npcs[id];
+    if (store.gmNotes) delete store.gmNotes[id];
+    this.saveStore(store);
+  }
+
   async getSnapshot(campaignId: string): Promise<ChronicleSnapshot | null> {
     const store = this.getStore();
     const campaign = store.campaigns[campaignId];

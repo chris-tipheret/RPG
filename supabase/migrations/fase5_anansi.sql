@@ -209,6 +209,18 @@ BEGIN
       FOR INSERT TO authenticated
       WITH CHECK (bucket_id = 'tts-audio');
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'campaigns'
+      AND policyname = 'campaigns_delete_gm_fase5'
+  ) THEN
+    CREATE POLICY "campaigns_delete_gm_fase5" ON public.campaigns
+      FOR DELETE TO authenticated
+      USING (public.is_campaign_gm(id) OR gm_user_id = auth.uid());
+  END IF;
 END $$;
 
 COMMIT;

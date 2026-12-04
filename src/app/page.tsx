@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Campaign, HistoricalEraPresetId } from '@/types/game';
 import { DEMO_CAMPAIGN_ID } from '@/lib/repository/seedData';
-import { getRepository, isSupabaseConfigured } from '@/lib/repository';
+import { getRepository, isSupabaseConfigured, SupabaseRepository } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { consumePostLoginRedirect } from '@/lib/supabase/authHelpers';
 import { HISTORICAL_ERA_PRESETS, getEraPreset } from '@/lib/rules/erasCatalog';
@@ -72,6 +72,9 @@ export default function LobbyPage() {
   const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(false);
   const [campaignsError, setCampaignsError] = useState('');
   const [copiedCampaignId, setCopiedCampaignId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
 
   const loadMyCampaigns = async () => {
     setIsLoadingCampaigns(true);
@@ -495,7 +498,7 @@ export default function LobbyPage() {
               <div className="flex items-center gap-2">
                 <Scroll className="w-4 h-4 text-gold-400" />
                 <h2 className="font-serif font-bold text-base sm:text-lg text-parchment-100">
-                  Minhas Crônicas
+                  Crônicas na Plataforma
                 </h2>
               </div>
               <div className="flex items-center gap-2">
@@ -607,14 +610,86 @@ export default function LobbyPage() {
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => router.push(`/cronica/${camp.id}`)}
-                          className="w-full py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Play className="w-3.5 h-3.5 fill-obsidian-950" />
-                          <span>Abrir Mesa</span>
-                        </button>
+                        {confirmDeleteId === camp.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === camp.id}
+                              onClick={async () => {
+                                setDeletingId(camp.id);
+                                try {
+                                  await repo.deleteCampaign?.(camp.id);
+                                  setMyCampaigns((prev) =>
+                                    prev.filter((c) => c.id !== camp.id)
+                                  );
+                                  setConfirmDeleteId(null);
+                                } catch (err) {
+                                  setCampaignsError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Erro ao excluir campanha.'
+                                  );
+                                } finally {
+                                  setDeletingId(null);
+                                }
+                              }}
+                              className="flex-1 py-2 bg-crimson-700 hover:bg-crimson-600 text-parchment-100 font-serif font-bold text-xs rounded-xl transition-colors disabled:opacity-50"
+                            >
+                              {deletingId === camp.id ? 'Excluindo...' : 'Confirmar Exclusão'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === camp.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-3 py-2 bg-obsidian-800 hover:bg-obsidian-750 text-parchment-300 text-xs rounded-xl"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={openingId === camp.id}
+                              onClick={async () => {
+                                setOpeningId(camp.id);
+                                try {
+                                  if (supabaseEnabled) {
+                                    const supaRepo = repo as SupabaseRepository;
+                                    await supaRepo.joinCampaignAsPlayer(
+                                      camp.id,
+                                      userEmail || 'Viajante'
+                                    );
+                                  }
+                                  router.push(`/cronica/${camp.id}`);
+                                } catch (err) {
+                                  setCampaignsError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Erro ao entrar na crônica.'
+                                  );
+                                  setOpeningId(null);
+                                }
+                              }}
+                              className="flex-1 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                            >
+                              {openingId === camp.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Play className="w-3.5 h-3.5 fill-obsidian-950" />
+                              )}
+                              <span>{openingId === camp.id ? 'Entrando...' : 'Abrir Mesa'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(camp.id)}
+                              title="Excluir esta campanha"
+                              className="p-2 rounded-xl bg-obsidian-800 hover:bg-crimson-950/70 border border-obsidian-700 hover:border-crimson-600/60 text-parchment-300/70 hover:text-crimson-400 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

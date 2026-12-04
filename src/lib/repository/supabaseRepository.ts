@@ -282,41 +282,13 @@ export class SupabaseRepository implements IChronicleRepository {
     const userId = await this.getCurrentUserId();
     if (!userId) return [];
 
-    const [memberRes, gmRes] = await Promise.all([
-      this.db
-        .from('campaign_members')
-        .select('campaign_id')
-        .eq('user_id', userId),
-      this.db
-        .from('campaigns')
-        .select('*')
-        .eq('gm_user_id', userId)
-        .order('created_at', { ascending: false }),
-    ]);
+    const { data, error } = await this.db
+      .from('campaigns')
+      .select('*')
+      .order('created_at', { ascending: false });
 
-    if (memberRes.error) throw new Error(memberRes.error.message);
-    if (gmRes.error) throw new Error(gmRes.error.message);
-
-    const gmCampaigns = (gmRes.data || []).map(mapCampaign);
-    const gmIds = new Set(gmCampaigns.map((c) => c.id));
-    const memberIds = (memberRes.data || [])
-      .map((r) => r.campaign_id as string)
-      .filter((cid) => cid && !gmIds.has(cid));
-
-    let joinedCampaigns: Campaign[] = [];
-    if (memberIds.length > 0) {
-      const { data: joinedData, error: joinedErr } = await this.db
-        .from('campaigns')
-        .select('*')
-        .in('id', memberIds)
-        .order('created_at', { ascending: false });
-      if (joinedErr) throw new Error(joinedErr.message);
-      joinedCampaigns = (joinedData || []).map(mapCampaign);
-    }
-
-    return [...gmCampaigns, ...joinedCampaigns].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapCampaign);
   }
 
   async getCampaign(id: string): Promise<Campaign | null> {
@@ -504,6 +476,11 @@ export class SupabaseRepository implements IChronicleRepository {
       };
     }
     return updated;
+  }
+
+  async deleteCampaign(id: string): Promise<void> {
+    const { error } = await this.db.from('campaigns').delete().eq('id', id);
+    if (error) throw new Error(error.message);
   }
 
   async getSnapshot(campaignId: string): Promise<ChronicleSnapshot | null> {
