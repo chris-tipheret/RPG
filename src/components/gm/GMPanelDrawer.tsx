@@ -9,10 +9,15 @@ import {
   Clue,
   SubScene,
   CampaignNpc,
+  CustomRuleItem,
+  HistoricalEraPresetId,
+  WebNodeType,
+  WebThreadColor,
 } from '@/types/game';
 import { CreateClueModal } from './CreateClueModal';
 import { ChapterSummaryModal } from './ChapterSummaryModal';
 import { ExportDossierModal } from './ExportDossierModal';
+import { OracleChatPanel } from './OracleChatPanel';
 import { PortraitSelector } from '../character/PortraitSelector';
 import { HISTORICAL_ATMOSPHERE_PRESETS } from '@/lib/audio/presets';
 import {
@@ -84,6 +89,20 @@ interface GMPanelDrawerProps {
   initialGmNotes: string;
   onSaveGmNotes: (notes: string) => Promise<void>;
   onOpenCampaignSettings?: () => void;
+  eraPresetId?: HistoricalEraPresetId;
+  connectionsCount?: number;
+  onCreateWebThread?: (
+    fromId: string,
+    toId: string,
+    label: string,
+    meta: {
+      fromType: WebNodeType;
+      toType: WebNodeType;
+      threadColor: WebThreadColor;
+      isSecret?: boolean;
+    }
+  ) => Promise<void>;
+  onAddCustomQuality?: (quality: CustomRuleItem) => Promise<void>;
 }
 
 export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
@@ -110,6 +129,10 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   initialGmNotes,
   onSaveGmNotes,
   onOpenCampaignSettings,
+  eraPresetId,
+  connectionsCount = 0,
+  onCreateWebThread,
+  onAddCustomQuality,
 }) => {
   const [activeTab, setActiveTab] = useState<
     'control' | 'npcs' | 'notes' | 'historian' | 'handout_factory'
@@ -170,8 +193,8 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   const [newSubParticipants, setNewSubParticipants] = useState<string[]>([]);
   const [isCreatingSub, setIsCreatingSub] = useState(false);
 
-  // Sub-abas de IA na Coxia (Geradores 1808 vs Chat Historiador)
-  const [aiSubMode, setAiSubMode] = useState<'generators' | 'chat'>('generators');
+  // Sub-abas de IA na Coxia (Oráculo de Anansi, Geradores e Historiador)
+  const [aiSubMode, setAiSubMode] = useState<'oracle' | 'generators' | 'chat'>('oracle');
   const [genSocialClass, setGenSocialClass] = useState<SocialClass1808>('nobreza');
   const [genLocationKind, setGenLocationKind] = useState<LocationKind1808>('cais');
   const [genOutput, setGenOutput] = useState<{
@@ -1136,38 +1159,72 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
             </div>
           )}
 
-          {/* ABA 2: ASSISTENTE DO MESTRE & CONSULTOR HISTÓRICO IA */}
+          {/* ABA 2: ASSISTENTE DO MESTRE & ORÁCULO DE ANANSI */}
           {activeTab === 'historian' && (
             <div className="flex flex-col h-full space-y-3">
-              {/* Sub-navegação entre Geradores Rápidos 1808 e Chat Historiador */}
-              <div className="grid grid-cols-2 gap-1.5 bg-obsidian-950 border border-obsidian-750 p-1 rounded-xl text-xs font-serif font-bold shrink-0">
+              {/* Sub-navegação entre Oráculo, Geradores e Chat Historiador */}
+              <div className="grid grid-cols-3 gap-1 bg-obsidian-950 border border-obsidian-750 p-1 rounded-xl text-[11px] font-serif font-bold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAiSubMode('oracle')}
+                  className={`py-1.5 px-2 rounded-lg transition-colors flex items-center justify-center gap-1 ${
+                    aiSubMode === 'oracle'
+                      ? 'bg-gold-500 text-obsidian-950'
+                      : 'text-parchment-300 hover:bg-obsidian-850'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Oráculo IA</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setAiSubMode('generators')}
-                  className={`py-1.5 px-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
+                  className={`py-1.5 px-2 rounded-lg transition-colors flex items-center justify-center gap-1 ${
                     aiSubMode === 'generators'
                       ? 'bg-gold-500 text-obsidian-950'
                       : 'text-parchment-300 hover:bg-obsidian-850'
                   }`}
                 >
                   <Wand2 className="w-3.5 h-3.5" />
-                  <span>Geradores 1808</span>
+                  <span>Geradores</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setAiSubMode('chat')}
-                  className={`py-1.5 px-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
+                  className={`py-1.5 px-2 rounded-lg transition-colors flex items-center justify-center gap-1 ${
                     aiSubMode === 'chat'
                       ? 'bg-gold-500 text-obsidian-950'
                       : 'text-parchment-300 hover:bg-obsidian-850'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Chat Historiador</span>
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Historiador</span>
                 </button>
               </div>
 
-              {aiSubMode === 'generators' ? (
+              {aiSubMode === 'oracle' ? (
+                <OracleChatPanel
+                  campaignId={chapter.campaignId}
+                  campaignTitle={campaignTitle}
+                  historicalPeriod={campaignHistoricalPeriod}
+                  eraPresetId={eraPresetId}
+                  characters={characters}
+                  npcs={npcs}
+                  clues={clues}
+                  connectionsCount={connectionsCount}
+                  onCreateNpc={onCreateNpc}
+                  onCreateWebThread={onCreateWebThread}
+                  onAddCustomQuality={onAddCustomQuality}
+                  onAppendToGmNotes={async (noteText) => {
+                    const updatedNotes = gmNotesDraft
+                      ? `${gmNotesDraft}\n\n${noteText}`
+                      : noteText;
+                    setGmNotesDraft(updatedNotes);
+                    await onSaveGmNotes(updatedNotes);
+                    setNotesSaveStatus('saved');
+                  }}
+                />
+              ) : aiSubMode === 'generators' ? (
                 <div className="space-y-3 text-xs">
                   {/* 1. Gerador de Nomes Oitocentistas */}
                   <div className="bg-obsidian-850 border border-obsidian-750 p-3 rounded-xl space-y-2">

@@ -1681,6 +1681,23 @@ export default function ChronicleRoomPage() {
         onIntroduceNpc={handleIntroduceNpc}
         initialGmNotes={gmNotes}
         onSaveGmNotes={handleSaveGmNotes}
+        eraPresetId={campaign.eraPresetId}
+        connectionsCount={boardConnections.length}
+        onCreateWebThread={async (fromId, toId, label, meta) => {
+          await handleCreateConnection(fromId, toId, label, meta);
+          showToast('Fio adicionado à Teia pelo Oráculo!');
+        }}
+        onAddCustomQuality={async (quality) => {
+          const existing = campaign.settings?.customQualities || [];
+          const updated = await repo.updateCampaign(campaign.id, {
+            settings: {
+              ...campaign.settings,
+              customQualities: [...existing, quality],
+            },
+          });
+          setCampaign(updated);
+          showToast(`Qualidade "${quality.name}" adicionada à campanha!`);
+        }}
       />
 
       {/* Diário da Crônica (Arquivo de Capítulos Encerrados) */}

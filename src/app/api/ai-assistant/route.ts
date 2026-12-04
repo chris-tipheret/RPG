@@ -5,8 +5,19 @@ import {
   RecapContextPayload,
 } from '@/lib/ai/generators1808';
 
+interface OracleContextPayload {
+  campaignTitle: string;
+  historicalPeriod: string;
+  eraPresetId?: string;
+  characters: Array<{ name: string; concept: string }>;
+  npcs: Array<{ name: string; role: string }>;
+  clues: Array<{ title: string; category: string }>;
+  connectionsCount?: number;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+}
+
 interface AIAssistantRequestBody {
-  mode: 'historian' | 'handout' | 'npc_helper' | 'recap' | 'gm_generator';
+  mode: 'historian' | 'handout' | 'npc_helper' | 'recap' | 'gm_generator' | 'oracle_chat';
   prompt?: string;
   historicalPeriod?: string;
   npcContext?: {
@@ -16,6 +27,7 @@ interface AIAssistantRequestBody {
     limit: string;
   };
   recapContext?: RecapContextPayload;
+  oracleContext?: OracleContextPayload;
   generatorType?: 'names' | 'location' | 'rumor';
   generatorSubType?: string;
 }
@@ -29,9 +41,99 @@ export async function POST(req: NextRequest) {
       historicalPeriod = '1808 (A Fuga da Corte Portuguesa para o Brasil)',
       npcContext,
       recapContext,
+      oracleContext,
       generatorType = 'names',
       generatorSubType,
     } = body;
+
+    if (mode === 'oracle_chat' && oracleContext) {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (apiKey && prompt.trim()) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+          const historyText = (oracleContext.history || [])
+            .map((h) => `${h.role === 'user' ? 'Mestre' : 'Oráculo'}: ${h.content}`)
+            .join('\n');
+          const castText = oracleContext.characters
+            .map((c) => `${c.name} (${c.concept})`)
+            .join(', ');
+          const npcsText = oracleContext.npcs
+            .map((n) => `${n.name} (${n.role})`)
+            .join(', ');
+          const cluesText = oracleContext.clues
+            .map((c) => `${c.title} [${c.category}]`)
+            .join(', ');
+
+          const geminiRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `Você é o Oráculo de Anansi, co-criador de RPG histórico investigativo brasileiro (sistema 3d6).
+Campanha: "${oracleContext.campaignTitle}" | Época: "${oracleContext.historicalPeriod}"
+Elenco de PJs: ${castText || 'Nenhum ainda'}
+NPCs atuais: ${npcsText || 'Nenhum ainda'}
+Pistas no mural: ${cluesText || 'Nenhuma ainda'}
+Fios na Teia: ${oracleContext.connectionsCount ?? 0}
+
+Histórico recente:
+${historyText}
+
+Pedido atual do Mestre: ${prompt}
+
+Responda EXCLUSIVAMENTE em JSON válido com esta estrutura:
+{
+  "reply": "Resposta objetiva, inspiradora e fiel à época em português (máximo 2 parágrafos).",
+  "suggestions": {
+    "npc": { "name": "Nome completo de época", "titleRole": "Ofício/Papel", "appearance": "1 frase visual", "hiddenGoal": "Objetivo oculto" },
+    "thread": { "label": "Rótulo curto de conexão para a Teia", "color": "gold" | "crimson" | "amber", "isSecret": true },
+    "quality": { "name": "Nome da Qualidade (+1)", "shortDesc": "Quando concede +1 no teste 3d6" },
+    "noteExcerpt": "Resumo curto de 1-2 linhas para salvar no rascunho privado do Mestre"
+  }
+}
+Inclua dentro de "suggestions" apenas os campos relevantes ao pedido do Mestre (por exemplo, sempre inclua noteExcerpt e pelo menos 1 item acionável).`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.65,
+                maxOutputTokens: 900,
+                responseMimeType: 'application/json',
+              },
+            }),
+          });
+
+          if (geminiRes.ok) {
+            const data = await geminiRes.json();
+            const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (generatedText) {
+              const parsed = JSON.parse(generatedText);
+              if (parsed.reply) {
+                return NextResponse.json({
+                  content: String(parsed.reply),
+                  suggestions: parsed.suggestions || undefined,
+                  isSimulated: false,
+                });
+              }
+            }
+          }
+        } catch {
+          // Fallback determinístico logo abaixo
+        }
+      }
+
+      const fallback = buildOracleFallback(prompt, oracleContext);
+      return NextResponse.json({
+        content: fallback.content,
+        suggestions: fallback.suggestions,
+        isSimulated: true,
+      });
+    }
 
     if (mode === 'recap' && recapContext) {
       const apiKey = process.env.GEMINI_API_KEY;
@@ -295,6 +397,10 @@ Dados do NPC: Nome: ${npcContext?.name || 'Oficial de Bordo'}, Cargo: ${npcConte
       }
     }
 
+    if (mode === 'oracle_chat') {
+      return NextResponse.json({ error: 'Contexto do Oráculo ausente.' }, { status: 400 });
+    }
+
     // Fallback Simulado Rico e Especializado em 1808 (Suporte a 5+ Jogadores)
     const simulatedResponse = generateSimulated1808Response(mode, prompt, npcContext);
     const simulatedStructured =
@@ -545,4 +651,104 @@ António de Araújo e Azevedo (Conde da Barca) conseguiu de fato embarcar uma pr
   }
 
   return 'Consulta processada com sucesso no gabinete de época.';
+}
+
+function buildOracleFallback(prompt: string, ctx: OracleContextPayload) {
+  const p = prompt.toLowerCase();
+  const periodLower = `${ctx.historicalPeriod} ${ctx.eraPresetId || ''}`.toLowerCase();
+  const firstPj = ctx.characters[0]?.name || 'o grupo';
+  const firstClue = ctx.clues[0]?.title || 'o indício principal';
+
+  const eraFlavor = periodLower.includes('xvi') || periodLower.includes('colônia')
+    ? {
+        npc: {
+          name: 'Pero Góis da Costa',
+          titleRole: 'Língua (Intérprete) e Feitor de Engenho',
+          appearance: 'Gibão de couro salgado, colar de sementes e caderno de anotações em latim e tupi.',
+          hiddenGoal: 'Negociar pau-brasil clandestino com navios normandos sem alertar o capitão-mor.',
+        },
+        quality: {
+          name: 'Língua da Costa',
+          shortDesc: '+1 ao negociar, traduzir ou ler rastros entre aldeias e feitorias.',
+        },
+      }
+    : periodLower.includes('ouro') || periodLower.includes('xviii')
+    ? {
+        npc: {
+          name: 'Alferes Silvério de Mendonça',
+          titleRole: 'Ensaiador da Casa de Fundição',
+          appearance: 'Casaca empoeirada de ocre, lupa de latão presa ao colete e dedos manchados de mercúrio.',
+          hiddenGoal: 'Ocultar o desvio de arrobas de ouro em pó destinadas a uma irmandade secreta.',
+        },
+        quality: {
+          name: 'Olho de Fundição',
+          shortDesc: '+1 ao avaliar documentos fiscais, contrabando ou passagens pelas serras.',
+        },
+      }
+    : periodLower.includes('cangaço') || periodLower.includes('república')
+    ? {
+        npc: {
+          name: 'Telegrafista Raimundo Nonato',
+          titleRole: 'Operador da Estação Ferroviária',
+          appearance: 'Chapéu de palha surrado, óculos tortos e alicate de chumbo sempre no bolso.',
+          hiddenGoal: 'Interceptar telegramas dos coronéis para avisar o bando antes das volantes.',
+        },
+        quality: {
+          name: 'Código do Sertão',
+          shortDesc: '+1 ao decifrar avisos, sobreviver na caatinga ou negociar com chefes locais.',
+        },
+      }
+    : periodLower.includes('império') || periodLower.includes('regência')
+    ? {
+        npc: {
+          name: 'Dona Henriqueta Vasconcelos',
+          titleRole: 'Tipógrafa e Anfitriã de Salão',
+          appearance: 'Xale de seda bordô, manchas de tinta nos punhos e leque com cifra discreta.',
+          hiddenGoal: 'Proteger a prensa clandestina oculta nos porões de sua chácara.',
+        },
+        quality: {
+          name: 'Voz dos Folhetins',
+          shortDesc: '+1 ao plantar boatos, investigar a imprensa ou circular em salões políticos.',
+        },
+      }
+    : {
+        npc: {
+          name: 'Escrivão Baltazar Mascarenhas',
+          titleRole: 'Tabelião de Alfândega',
+          appearance: 'Peruca desalinhada, capa úmida de maresia e molho de chaves de ferro.',
+          hiddenGoal: 'Apagar o registro de desembarque de um passageiro sem salvo-conduto.',
+        },
+        quality: {
+          name: 'Selo de Bastidores',
+          shortDesc: '+1 ao falsificar, verificar selos oficiais ou obter passagem discreta.',
+        },
+      };
+
+  if (p.includes('falha') || p.includes('complica')) {
+    return {
+      content: `Para uma **Falha com Gancho** envolvendo **${firstPj}** e *${firstClue}*:\nO teste atinge parcialmente o objetivo, mas deixa um rastro: alguém ligado a **${eraFlavor.npc.name}** presencia a cena das sombras e passa a cobrar um favor em silêncio.`,
+      suggestions: {
+        thread: {
+          label: `Rastro comprometedor (${firstPj})`,
+          color: 'crimson' as const,
+          isSecret: true,
+        },
+        noteExcerpt: `Gancho de falha (${ctx.historicalPeriod}): ${eraFlavor.npc.name} testemunhou a ação de ${firstPj} perto de "${firstClue}".`,
+      },
+    };
+  }
+
+  return {
+    content: `Para **${ctx.campaignTitle}** (*${ctx.historicalPeriod}*), aqui está uma peça pronta para tecer na sua mesa:\n• **NPC sugerido:** ${eraFlavor.npc.name} (${eraFlavor.npc.titleRole}) — ${eraFlavor.npc.appearance}\n• **Gancho com a Teia:** Conecte-o a *${firstClue}* e observe como **${firstPj}** reage quando descobrir seu objetivo oculto.`,
+    suggestions: {
+      npc: eraFlavor.npc,
+      thread: {
+        label: 'Vínculo clandestino descoberto',
+        color: 'amber' as const,
+        isSecret: true,
+      },
+      quality: eraFlavor.quality,
+      noteExcerpt: `[Oráculo] ${eraFlavor.npc.name} (${eraFlavor.npc.titleRole}) — Objetivo: ${eraFlavor.npc.hiddenGoal}`,
+    },
+  };
 }
