@@ -22,6 +22,7 @@ import { getChronicleRepository, isSupabaseConfigured, SupabaseRepository } from
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { DEMO_CHARACTERS } from '@/lib/repository/seedData';
 import { TopBar } from '@/components/layout/TopBar';
+import { CampaignBanner } from '@/components/layout/CampaignBanner';
 import { BottomNav, MainTabType } from '@/components/layout/BottomNav';
 import { AtmosphereMiniPlayer } from '@/components/layout/AtmosphereMiniPlayer';
 import { WorldClockBanner } from '@/components/layout/WorldClockBanner';
@@ -1001,6 +1002,13 @@ export default function ChronicleRoomPage() {
         onSignOut={handleSignOut}
         syncStatus={syncStatus}
         onManualSync={() => refreshSnapshot(true)}
+      />
+
+      {/* Faixa Imersiva de Capa / Época da Crônica */}
+      <CampaignBanner
+        campaign={campaign}
+        activeChapterTitle={chapter ? `Cap. ${chapter.number}: ${chapter.title}` : undefined}
+        isGM={activeSession.role === 'gm'}
       />
 
       {/* Relógio do Mundo com Alertas e Pausa */}

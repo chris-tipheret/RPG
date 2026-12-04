@@ -22,12 +22,29 @@ function isUuid(val?: string | null): val is string {
   return Boolean(val && UUID_REGEX.test(val));
 }
 
+function isMissingCampaignMetaColumnError(
+  error: { code?: string; message?: string } | null
+): boolean {
+  if (!error) return false;
+  if (error.code === '42703' || error.code === 'PGRST204') return true;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    msg.includes('cover_image_url') ||
+    msg.includes('era_preset_id') ||
+    msg.includes('schema cache') ||
+    msg.includes('42703') ||
+    msg.includes('pgrst204')
+  );
+}
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function mapCampaign(row: any): Campaign {
   return {
     id: row.id,
     title: row.title,
     historicalPeriod: row.historical_period,
+    eraPresetId: row.era_preset_id || undefined,
+    coverImageUrl: row.cover_image_url || undefined,
     inviteCode: row.invite_code,
     currentChapterId: row.current_chapter_id || '',
     createdAt: row.created_at,
@@ -319,19 +336,39 @@ export class SupabaseRepository implements IChronicleRepository {
       throw new Error('Faça login antes de criar uma crônica.');
     }
 
-    const { data, error } = await this.db
+    const basePayload = {
+      title: campaign.title,
+      historical_period: campaign.historicalPeriod,
+      invite_code: campaign.inviteCode.toUpperCase(),
+      current_chapter_id: isUuid(campaign.currentChapterId)
+        ? campaign.currentChapterId
+        : null,
+      gm_user_id: userId,
+    };
+
+    const extendedPayload = {
+      ...basePayload,
+      cover_image_url: campaign.coverImageUrl || null,
+      era_preset_id: campaign.eraPresetId || null,
+    };
+
+    let usedFallback = false;
+    let { data, error } = await this.db
       .from('campaigns')
-      .insert({
-        title: campaign.title,
-        historical_period: campaign.historicalPeriod,
-        invite_code: campaign.inviteCode.toUpperCase(),
-        current_chapter_id: isUuid(campaign.currentChapterId)
-          ? campaign.currentChapterId
-          : null,
-        gm_user_id: userId,
-      })
+      .insert(extendedPayload)
       .select('*')
       .single();
+
+    if (error && isMissingCampaignMetaColumnError(error)) {
+      usedFallback = true;
+      const retry = await this.db
+        .from('campaigns')
+        .insert(basePayload)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (error.message.includes('relation') && error.message.includes('does not exist')) {
@@ -359,7 +396,15 @@ export class SupabaseRepository implements IChronicleRepository {
       );
     }
 
-    return mapCampaign(data);
+    const created = mapCampaign(data);
+    if (usedFallback) {
+      return {
+        ...created,
+        ...(campaign.coverImageUrl ? { coverImageUrl: campaign.coverImageUrl } : {}),
+        ...(campaign.eraPresetId ? { eraPresetId: campaign.eraPresetId } : {}),
+      };
+    }
+    return created;
   }
 
   async updateCampaign(
@@ -374,16 +419,64 @@ export class SupabaseRepository implements IChronicleRepository {
       payload.invite_code = updates.inviteCode.toUpperCase();
     if (updates.currentChapterId !== undefined)
       payload.current_chapter_id = updates.currentChapterId || null;
+    if (updates.coverImageUrl !== undefined)
+      payload.cover_image_url = updates.coverImageUrl || null;
+    if (updates.eraPresetId !== undefined)
+      payload.era_preset_id = updates.eraPresetId || null;
 
-    const { data, error } = await this.db
+    let usedFallback = false;
+    let { data, error } = await this.db
       .from('campaigns')
       .update(payload)
       .eq('id', id)
       .select('*')
       .single();
 
+    if (error && isMissingCampaignMetaColumnError(error)) {
+      usedFallback = true;
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.cover_image_url;
+      delete fallbackPayload.era_preset_id;
+
+      if (Object.keys(fallbackPayload).length > 0) {
+        const retry = await this.db
+          .from('campaigns')
+          .update(fallbackPayload)
+          .eq('id', id)
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      } else {
+        const current = await this.getCampaign(id);
+        if (current) {
+          return {
+            ...current,
+            ...(updates.coverImageUrl !== undefined
+              ? { coverImageUrl: updates.coverImageUrl || undefined }
+              : {}),
+            ...(updates.eraPresetId !== undefined
+              ? { eraPresetId: updates.eraPresetId || undefined }
+              : {}),
+          };
+        }
+      }
+    }
+
     if (error) throw new Error(error.message);
-    return mapCampaign(data);
+    const updated = mapCampaign(data);
+    if (usedFallback) {
+      return {
+        ...updated,
+        ...(updates.coverImageUrl !== undefined
+          ? { coverImageUrl: updates.coverImageUrl || undefined }
+          : {}),
+        ...(updates.eraPresetId !== undefined
+          ? { eraPresetId: updates.eraPresetId || undefined }
+          : {}),
+      };
+    }
+    return updated;
   }
 
   async getSnapshot(campaignId: string): Promise<ChronicleSnapshot | null> {

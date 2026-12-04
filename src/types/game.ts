@@ -139,10 +139,20 @@ export interface DiceRoll3d6 {
   isPure3d6?: boolean;
 }
 
+export type HistoricalEraPresetId =
+  | 'brasil_colonia_xvi'
+  | 'ciclo_ouro_xviii'
+  | 'corte_rio_1808'
+  | 'imperio_regencia_xix'
+  | 'cangaco_republica_velha'
+  | 'epoca_livre';
+
 export interface Campaign {
   id: string;
   title: string;
   historicalPeriod: string;
+  eraPresetId?: HistoricalEraPresetId;
+  coverImageUrl?: string;
   inviteCode: string; // 6 uppercase alphanumeric
   currentChapterId: string;
   createdAt: string;

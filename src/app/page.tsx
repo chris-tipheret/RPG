@@ -2,26 +2,28 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Campaign } from '@/types/game';
+import { Campaign, HistoricalEraPresetId } from '@/types/game';
 import { DEMO_CAMPAIGN_ID } from '@/lib/repository/seedData';
 import { getRepository, isSupabaseConfigured } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { consumePostLoginRedirect } from '@/lib/supabase/authHelpers';
+import { HISTORICAL_ERA_PRESETS, getEraPreset } from '@/lib/rules/erasCatalog';
+import { uploadOrCompressImage } from '@/lib/media/imageUpload';
+import { AnansiLogo } from '@/components/brand/AnansiLogo';
 import Link from 'next/link';
 import {
-  Compass,
   KeyRound,
   PlusCircle,
   Play,
   Scroll,
-  Clock,
-  Sparkles,
   ShieldCheck,
-  BookOpen,
   Copy,
   Check,
-  Share2,
   RefreshCw,
+  ImagePlus,
+  Trash2,
+  Loader2,
+  X,
 } from 'lucide-react';
 
 export default function LobbyPage() {
@@ -46,9 +48,14 @@ export default function LobbyPage() {
   };
 
   // Modal de Criação de Nova Crônica
+  const defaultEra = HISTORICAL_ERA_PRESETS[2]; // Corte no Rio — 1808
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newPeriod, setNewPeriod] = useState('');
+  const [selectedEraId, setSelectedEraId] = useState<HistoricalEraPresetId>(defaultEra.id);
+  const [newPeriod, setNewPeriod] = useState(defaultEra.periodTag);
+  const [coverImageUrl, setCoverImageUrl] = useState('');
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -143,10 +150,55 @@ export default function LobbyPage() {
     }
   };
 
+  const handleSelectEra = (eraId: HistoricalEraPresetId) => {
+    setSelectedEraId(eraId);
+    const preset = HISTORICAL_ERA_PRESETS.find((e) => e.id === eraId);
+    if (!preset) return;
+    if (eraId === 'epoca_livre') {
+      const matchesPresetTag = HISTORICAL_ERA_PRESETS.some(
+        (e) => e.id !== 'epoca_livre' && e.periodTag === newPeriod
+      );
+      if (matchesPresetTag) {
+        setNewPeriod('');
+      }
+    } else {
+      setNewPeriod(preset.periodTag);
+    }
+  };
+
+  const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsUploadingCover(true);
+    setCoverError('');
+    try {
+      const url = await uploadOrCompressImage(file, 'covers', 'lobby');
+      setCoverImageUrl(url);
+    } catch (err) {
+      setCoverError(
+        err instanceof Error ? err.message : 'Não foi possível enviar a imagem de capa.'
+      );
+    } finally {
+      setIsUploadingCover(false);
+    }
+  };
+
+  const openCreateModal = () => {
+    setNewTitle('');
+    setSelectedEraId(defaultEra.id);
+    setNewPeriod(defaultEra.periodTag);
+    setCoverImageUrl('');
+    setCoverError('');
+    setCreateError('');
+    setShowCreateModal(true);
+  };
+
   // Criar Nova Crônica
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || isUploadingCover) return;
 
     setIsCreating(true);
     setCreateError('');
@@ -165,6 +217,8 @@ export default function LobbyPage() {
       const camp = await repo.createCampaign({
         title: newTitle.trim(),
         historicalPeriod: newPeriod.trim() || 'Período Histórico Personalizado',
+        eraPresetId: selectedEraId,
+        coverImageUrl: coverImageUrl || undefined,
         inviteCode: code,
         currentChapterId: '',
       });
@@ -214,19 +268,7 @@ export default function LobbyPage() {
 
       {/* Cabeçalho */}
       <header className="max-w-4xl mx-auto w-full flex flex-wrap items-center justify-between gap-2 z-10 pt-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-full wax-seal flex items-center justify-center border border-gold-500/40 shadow-lg">
-            <Compass className="w-5 h-5 text-parchment-200" />
-          </div>
-          <div>
-            <span className="font-serif font-bold text-base sm:text-lg tracking-wider text-parchment-100 block">
-              Dossiê Histórico
-            </span>
-            <span className="text-[10px] text-parchment-300/60 uppercase tracking-widest font-sans">
-              RPG de Mesa Assíncrono de Investigação
-            </span>
-          </div>
-        </div>
+        <AnansiLogo size="md" showWordmark subtitle="Teia de Crônicas" />
 
         <div className="flex items-center gap-2">
           {supabaseEnabled &&
@@ -269,13 +311,13 @@ export default function LobbyPage() {
         {/* Título Principal & Apresentação */}
         <div className="text-center space-y-3">
           <span className="inline-block px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 font-serif text-xs font-semibold uppercase tracking-widest">
-            Investigação, Cartas & História Real
+            ANANSI — Teia de Crônicas
           </span>
           <h1 className="font-serif font-extrabold text-3xl sm:text-5xl text-parchment-100 tracking-tight leading-tight">
             Resolva o problema de agenda jogando no seu tempo.
           </h1>
           <p className="text-xs sm:text-base text-parchment-300 max-w-xl mx-auto leading-relaxed">
-            Turnos curtos em áudio e texto, relógio do mundo de 24h a 48h, mural de evidências com segredos no bolso e fatos reais pouco conhecidos nos bastidores dos grandes acontecimentos.
+            Ligar os pontos das histórias: pistas, NPCs, segredos e turnos em uma teia investigativa assíncrona — com relógio do mundo de 24h a 48h, mural de evidências e fatos reais.
           </p>
         </div>
 
@@ -336,59 +378,85 @@ export default function LobbyPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {myCampaigns.map((camp) => {
                   const isCopied = copiedCampaignId === camp.id;
+                  const era = getEraPreset(camp.eraPresetId, camp.historicalPeriod);
                   return (
                     <div
                       key={camp.id}
-                      className="bg-obsidian-850 border border-obsidian-700 hover:border-gold-500/60 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all"
+                      className="bg-obsidian-850 border border-obsidian-700 hover:border-gold-500/60 rounded-2xl overflow-hidden flex flex-col justify-between transition-all"
                     >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono text-gold-400 bg-obsidian-900 border border-gold-600/30 px-2 py-0.5 rounded-full">
-                            Código: {camp.inviteCode}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (typeof window !== 'undefined') {
-                                navigator.clipboard.writeText(
-                                  `${window.location.origin}/entrar/${camp.inviteCode}`
-                                );
-                                setCopiedCampaignId(camp.id);
-                                setTimeout(() => setCopiedCampaignId(null), 2000);
-                              }
-                            }}
-                            className="text-[11px] text-parchment-200 hover:text-gold-300 flex items-center gap-1 px-2 py-0.5 rounded-md bg-obsidian-800 border border-obsidian-650"
-                            title="Copiar link de convite"
-                          >
-                            {isCopied ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-400" />
-                                <span className="text-emerald-400">Copiado!</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3 text-gold-400" />
-                                <span>Copiar Link</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <h3 className="font-serif font-bold text-sm sm:text-base text-parchment-100 truncate">
-                          {camp.title}
-                        </h3>
-                        <p className="text-[11px] text-parchment-300/70 truncate">
-                          {camp.historicalPeriod}
-                        </p>
+                      <div className="h-16 relative w-full overflow-hidden border-b border-obsidian-750 shrink-0">
+                        {camp.coverImageUrl ? (
+                          <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={camp.coverImageUrl}
+                              alt={`Capa de ${camp.title}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-obsidian-950/90 via-obsidian-950/35 to-transparent" />
+                          </>
+                        ) : (
+                          <div
+                            className={`w-full h-full bg-gradient-to-r ${era.accentGradient}`}
+                          />
+                        )}
+                        <span
+                          className={`absolute bottom-2 left-3 text-[10px] font-serif px-2 py-0.5 rounded-full border backdrop-blur-sm max-w-[85%] truncate ${era.badgeColor}`}
+                        >
+                          {era.label}
+                        </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/cronica/${camp.id}`)}
-                        className="w-full py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-obsidian-950" />
-                        <span>Abrir Mesa</span>
-                      </button>
+                      <div className="p-4 flex flex-col justify-between gap-3 flex-1">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-mono text-gold-400 bg-obsidian-900 border border-gold-600/30 px-2 py-0.5 rounded-full">
+                              Código: {camp.inviteCode}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (typeof window !== 'undefined') {
+                                  navigator.clipboard.writeText(
+                                    `${window.location.origin}/entrar/${camp.inviteCode}`
+                                  );
+                                  setCopiedCampaignId(camp.id);
+                                  setTimeout(() => setCopiedCampaignId(null), 2000);
+                                }
+                              }}
+                              className="text-[11px] text-parchment-200 hover:text-gold-300 flex items-center gap-1 px-2 py-0.5 rounded-md bg-obsidian-800 border border-obsidian-650"
+                              title="Copiar link de convite"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-400" />
+                                  <span className="text-emerald-400">Copiado!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3 text-gold-400" />
+                                  <span>Copiar Link</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <h3 className="font-serif font-bold text-sm sm:text-base text-parchment-100 truncate">
+                            {camp.title}
+                          </h3>
+                          <p className="text-[11px] text-parchment-300/70 truncate">
+                            {camp.historicalPeriod}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/cronica/${camp.id}`)}
+                          className="w-full py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-obsidian-950" />
+                          <span>Abrir Mesa</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -422,9 +490,9 @@ export default function LobbyPage() {
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="bg-crimson-800 text-parchment-100 text-[10px] font-serif font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-sm">
-                  Crônica Pronta para Jogar
+                  Cenário Demo • Corte no Rio — 1808
                 </span>
                 <span className="text-xs text-gold-400 font-mono font-semibold">
                   Código: BR1808
@@ -520,12 +588,11 @@ export default function LobbyPage() {
                   router.push('/login?next=/');
                   return;
                 }
-                setCreateError('');
-                setShowCreateModal(true);
+                openCreateModal();
               }}
               className="w-full py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-parchment-200 text-xs font-serif font-bold rounded-xl transition-colors"
             >
-              {supabaseEnabled && !userEmail ? 'Entrar para Forjar Campanha' : 'Forjar Nova Campanha'}
+              {supabaseEnabled && !userEmail ? 'Entrar para Forjar Crônica' : 'Forjar Nova Crônica'}
             </button>
           </div>
         </div>
@@ -533,17 +600,57 @@ export default function LobbyPage() {
 
       {/* Rodapé */}
       <footer className="max-w-4xl mx-auto w-full text-center text-xs text-parchment-300/40 border-t border-obsidian-800 pt-4 z-10 font-serif">
-        Dossiê Histórico © 1808 — PWA Mobile-First para RPG Assíncrono Investigativo.
+        ANANSI — Teia de Crônicas • PWA Mobile-First para RPG Assíncrono Investigativo.
       </footer>
 
       {/* Modal de Nova Crônica */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-obsidian-900 border border-gold-600/70 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="font-serif font-bold text-lg text-parchment-100">
-              Forjar Nova Crônica Histórica
-            </h3>
-            <form onSubmit={handleCreateCampaign} className="space-y-3.5">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-obsidian-900 border border-gold-600/70 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-serif font-bold text-base sm:text-lg text-parchment-100">
+                Forjar Nova Crônica
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="p-1 text-parchment-300/70 hover:text-parchment-100 rounded-lg"
+                aria-label="Fechar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateCampaign} className="space-y-4">
+              <div>
+                <label className="block text-xs font-serif text-parchment-200 mb-1.5">
+                  Época Histórica (6 Cenários)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {HISTORICAL_ERA_PRESETS.map((era) => {
+                    const isSelected = selectedEraId === era.id;
+                    return (
+                      <button
+                        key={era.id}
+                        type="button"
+                        onClick={() => handleSelectEra(era.id)}
+                        className={`text-left px-3 py-2 rounded-xl border transition-all ${
+                          isSelected
+                            ? 'bg-gold-500/15 border-gold-500 text-gold-300 shadow-sm'
+                            : 'bg-obsidian-850 border-obsidian-700 text-parchment-200 hover:border-obsidian-500'
+                        }`}
+                      >
+                        <span className="block text-[11px] font-serif font-bold leading-snug">
+                          {era.label}
+                        </span>
+                        <span className="block text-[10px] text-parchment-300/70 line-clamp-1 mt-0.5">
+                          {era.summary}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-serif text-parchment-200 mb-1">
                   Título da Crônica
@@ -552,7 +659,10 @@ export default function LobbyPage() {
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Ex: 1530: O Naufrágio do Caramuru..."
+                  placeholder={`Ex: ${
+                    HISTORICAL_ERA_PRESETS.find((e) => e.id === selectedEraId)?.exampleTitle ||
+                    '1534: Os Segredos da Baía'
+                  }`}
                   className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-xs text-parchment-100 focus:outline-none focus:border-gold-500"
                   required
                 />
@@ -560,15 +670,76 @@ export default function LobbyPage() {
 
               <div>
                 <label className="block text-xs font-serif text-parchment-200 mb-1">
-                  Período Histórico / Cenário
+                  {selectedEraId === 'epoca_livre'
+                    ? 'Período Histórico / Cenário (Livre para digitar)'
+                    : 'Período Histórico / Cenário (editável)'}
                 </label>
                 <input
                   type="text"
                   value={newPeriod}
                   onChange={(e) => setNewPeriod(e.target.value)}
-                  placeholder="Ex: Século XVI — Litoral da Bahia"
+                  placeholder={
+                    selectedEraId === 'epoca_livre'
+                      ? 'Ex: Roma Antiga, Guerra de Canudos, Lisboa 1755...'
+                      : 'Descreva o recorte histórico da mesa'
+                  }
                   className="w-full bg-obsidian-800 border border-obsidian-600 rounded-lg px-3 py-2 text-xs text-parchment-100 focus:outline-none focus:border-gold-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-serif text-parchment-200 mb-1.5">
+                  Imagem de Capa da Campanha (opcional)
+                </label>
+                {coverImageUrl ? (
+                  <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-gold-500/50 bg-obsidian-950">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={coverImageUrl}
+                      alt="Prévia da capa da campanha"
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCoverImageUrl('')}
+                      className="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-obsidian-950/85 hover:bg-crimson-900 border border-obsidian-600 text-parchment-100 text-[11px] font-serif flex items-center gap-1 backdrop-blur-sm transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-crimson-400" />
+                      <span>Remover</span>
+                    </button>
+                  </div>
+                ) : (
+                  <label className="aspect-video w-full rounded-xl border border-dashed border-obsidian-600 hover:border-gold-500/60 bg-obsidian-850/70 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors px-4 text-center">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoverFileChange}
+                      disabled={isUploadingCover}
+                      className="sr-only"
+                    />
+                    {isUploadingCover ? (
+                      <>
+                        <Loader2 className="w-5 h-5 text-gold-400 animate-spin" />
+                        <span className="text-xs font-serif text-gold-300">
+                          Comprimindo e enviando capa...
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="w-5 h-5 text-gold-400" />
+                        <span className="text-xs font-serif text-parchment-200">
+                          Adicionar capa 16:9 da crônica
+                        </span>
+                        <span className="text-[10px] text-parchment-300/60">
+                          JPG, PNG ou WebP (máx. 8 MB)
+                        </span>
+                      </>
+                    )}
+                  </label>
+                )}
+                {coverError && (
+                  <p className="text-[11px] text-crimson-400 mt-1">{coverError}</p>
+                )}
               </div>
 
               {createError && (
@@ -587,8 +758,8 @@ export default function LobbyPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={!newTitle.trim() || isCreating}
-                  className="px-4 py-2 text-xs font-serif font-bold bg-gold-500 hover:bg-gold-400 text-obsidian-950 rounded-lg shadow-gold-glow transition-all"
+                  disabled={!newTitle.trim() || isCreating || isUploadingCover}
+                  className="px-4 py-2 text-xs font-serif font-bold bg-gold-500 hover:bg-gold-400 text-obsidian-950 rounded-lg shadow-gold-glow transition-all disabled:opacity-50"
                 >
                   {isCreating ? 'Criando...' : 'Iniciar Mesa'}
                 </button>

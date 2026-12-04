@@ -12,6 +12,7 @@ import {
   BoardConnection,
   CodexEntry,
   OffGameMessage,
+  HistoricalEraPresetId,
 } from '@/types/game';
 import { ChronicleSnapshot } from './types';
 import { createInitialSeedData } from './seedData';
@@ -45,6 +46,8 @@ export class StoreValidationError extends Error {
 export interface CreateCampaignInput {
   title: string;
   historicalPeriod?: string;
+  eraPresetId?: HistoricalEraPresetId;
+  coverImageUrl?: string;
   inviteCode?: string;
   currentChapterId?: string;
   chapterTitle?: string;
@@ -409,6 +412,8 @@ export async function createCampaignWithInitialChapter(
       id: campaignId,
       title,
       historicalPeriod: input.historicalPeriod?.trim() || 'Período Histórico Personalizado',
+      eraPresetId: input.eraPresetId || undefined,
+      coverImageUrl: input.coverImageUrl?.trim() || undefined,
       inviteCode,
       currentChapterId: chapterId,
       createdAt: nowIso,
@@ -454,6 +459,12 @@ export async function updateCampaign(
     delete sanitizedUpdates.createdAt;
     if (typeof sanitizedUpdates.inviteCode === 'string') {
       sanitizedUpdates.inviteCode = sanitizedUpdates.inviteCode.trim().toUpperCase();
+    }
+    if ('coverImageUrl' in sanitizedUpdates) {
+      sanitizedUpdates.coverImageUrl = sanitizedUpdates.coverImageUrl?.trim() || undefined;
+    }
+    if ('eraPresetId' in sanitizedUpdates) {
+      sanitizedUpdates.eraPresetId = sanitizedUpdates.eraPresetId || undefined;
     }
 
     const updated: Campaign = { ...existing, ...sanitizedUpdates };

@@ -127,6 +127,8 @@ export class LocalStorageRepository implements IChronicleRepository {
     const id = 'camp-' + Math.random().toString(36).substring(2, 9);
     const newCamp: Campaign = {
       ...campaign,
+      coverImageUrl: campaign.coverImageUrl?.trim() || undefined,
+      eraPresetId: campaign.eraPresetId || undefined,
       id,
       createdAt: new Date().toISOString(),
     };
@@ -139,7 +141,19 @@ export class LocalStorageRepository implements IChronicleRepository {
     const store = this.getStore();
     const existing = store.campaigns[id];
     if (!existing) throw new Error('Campanha não encontrada: ' + id);
-    const updated: Campaign = { ...existing, ...updates, id: existing.id };
+    const updated: Campaign = {
+      ...existing,
+      ...updates,
+      id: existing.id,
+      coverImageUrl:
+        updates.coverImageUrl !== undefined
+          ? updates.coverImageUrl?.trim() || undefined
+          : existing.coverImageUrl,
+      eraPresetId:
+        updates.eraPresetId !== undefined
+          ? updates.eraPresetId || undefined
+          : existing.eraPresetId,
+    };
     store.campaigns[id] = updated;
     this.saveStore(store);
     return updated;

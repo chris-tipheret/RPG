@@ -9,8 +9,8 @@ import {
   savePostLoginRedirect,
   translateAuthError,
 } from '@/lib/supabase/authHelpers';
+import { AnansiLogo } from '@/components/brand/AnansiLogo';
 import {
-  Compass,
   Mail,
   Lock,
   Sparkles,
@@ -172,17 +172,17 @@ function LoginContent() {
       <div className="absolute inset-0 bg-[radial-gradient(#24211D_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
 
       <div className="max-w-md w-full bg-obsidian-900 border border-gold-600/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 relative z-10">
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-full wax-seal mx-auto flex items-center justify-center border border-gold-500/40 shadow-lg">
-            <Compass className="w-6 h-6 text-parchment-200" />
+        <div className="text-center space-y-2.5">
+          <div className="flex justify-center">
+            <AnansiLogo size="md" showWordmark subtitle="Teia de Crônicas" />
           </div>
-          <h1 className="font-serif font-bold text-2xl text-parchment-100">
-            Entrar no Dossiê
+          <h1 className="font-serif font-bold text-xl sm:text-2xl text-parchment-100">
+            Entrar na Crônica
           </h1>
           <p className="text-xs text-parchment-300/80 leading-relaxed">
             {safeNext.startsWith('/entrar/')
-              ? 'Faça login para ingressar automaticamente na mesa convidada.'
-              : 'Acesse sua mesa de RPG histórico assíncrono.'}
+              ? 'Faça login em ANANSI — Teia de Crônicas para ingressar automaticamente na mesa convidada.'
+              : 'Acesse sua mesa em ANANSI — Teia de Crônicas para ligar pistas, NPCs e turnos.'}
           </p>
         </div>
 

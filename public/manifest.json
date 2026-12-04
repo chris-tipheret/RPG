@@ -1,7 +1,7 @@
 {
-  "name": "Dossiê Histórico: RPG Assíncrono",
-  "short_name": "Dossiê RPG",
-  "description": "RPG de mesa assíncrono investigativo e histórico com cartas, áudio e atmosfera de época.",
+  "name": "ANANSI — Teia de Crônicas",
+  "short_name": "ANANSI",
+  "description": "ANANSI — Teia de Crônicas: RPG de mesa assíncrono investigativo para ligar pistas, NPCs, segredos e turnos.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#121110",

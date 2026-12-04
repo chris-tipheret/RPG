@@ -21,8 +21,9 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: 'Dossiê Histórico | RPG de Mesa Assíncrono',
-  description: 'RPG de mesa assíncrono investigativo e histórico com cartas, áudio e atmosfera de época.',
+  title: 'ANANSI — Teia de Crônicas | RPG Assíncrono',
+  description:
+    'ANANSI — Teia de Crônicas: ligue os pontos das histórias com pistas, NPCs, segredos e turnos em uma teia investigativa assíncrona.',
   manifest: '/manifest.json',
   icons: {
     icon: '/icons/icon-192.png',
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Dossiê Histórico',
+    title: 'ANANSI — Teia de Crônicas',
   },
 };
 
