@@ -59,6 +59,14 @@ export default function LobbyPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [localUserName, setLocalUserName] = useState<string | null>(null);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginName, setLoginName] = useState('');
+  const [isSignUpMode, setIsSignUpMode] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [loginInfo, setLoginInfo] = useState('');
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(supabaseEnabled);
   const [myCampaigns, setMyCampaigns] = useState<Campaign[]>([]);
   const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(false);
@@ -82,6 +90,10 @@ export default function LobbyPage() {
 
   useEffect(() => {
     if (!supabaseEnabled) {
+      if (typeof window !== 'undefined') {
+        const saved = localStorage.getItem('anansi_local_user');
+        if (saved) setLocalUserName(saved);
+      }
       setIsCheckingAuth(false);
       loadMyCampaigns();
       return;
@@ -271,34 +283,38 @@ export default function LobbyPage() {
         <AnansiLogo size="md" showWordmark subtitle="Teia de Crônicas" />
 
         <div className="flex items-center gap-2">
-          {supabaseEnabled &&
-            (isCheckingAuth ? (
-              <div className="w-28 h-8 rounded-full bg-obsidian-900 border border-obsidian-800 animate-pulse" />
-            ) : userEmail ? (
-              <div className="flex items-center gap-2 bg-obsidian-900 border border-emerald-600/40 px-3 py-1.5 rounded-full text-xs">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span className="text-parchment-200 max-w-[130px] truncate font-sans">
-                  {userEmail}
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
+          {isCheckingAuth ? (
+            <div className="w-28 h-8 rounded-full bg-obsidian-900 border border-obsidian-800 animate-pulse" />
+          ) : (userEmail || localUserName) ? (
+            <div className="flex items-center gap-2 bg-obsidian-900 border border-emerald-600/40 px-3 py-1.5 rounded-full text-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="text-parchment-200 max-w-[130px] truncate font-sans">
+                {userEmail || localUserName}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (supabaseEnabled) {
                     await getBrowserSupabaseClient().auth.signOut();
                     setUserEmail(null);
-                  }}
-                  className="text-crimson-400 hover:text-crimson-300 font-serif font-semibold pl-1 border-l border-obsidian-700"
-                >
-                  Sair
-                </button>
-              </div>
-            ) : (
-              <Link
-                href="/login"
-                className="text-xs font-serif font-semibold text-gold-300 bg-obsidian-900 hover:bg-obsidian-800 border border-gold-500/40 px-3 py-1.5 rounded-full transition-colors"
+                  } else if (typeof window !== 'undefined') {
+                    localStorage.removeItem('anansi_local_user');
+                    setLocalUserName(null);
+                  }
+                }}
+                className="text-crimson-400 hover:text-crimson-300 font-serif font-semibold pl-1 border-l border-obsidian-700"
               >
-                Entrar
-              </Link>
-            ))}
+                Sair
+              </button>
+            </div>
+          ) : (
+            <a
+              href="#login-rapido"
+              className="text-xs font-serif font-semibold text-gold-300 bg-obsidian-900 hover:bg-obsidian-800 border border-gold-500/40 px-3 py-1.5 rounded-full transition-colors"
+            >
+              Entrar
+            </a>
+          )}
           <div className="hidden sm:flex items-center gap-2 text-xs font-serif text-gold-400 bg-obsidian-900 border border-gold-600/30 px-3 py-1.5 rounded-full">
             <ShieldCheck className="w-4 h-4 text-gold-500" />
             <span>Foco Humano + IA na Coxia</span>
@@ -320,6 +336,149 @@ export default function LobbyPage() {
             Ligar os pontos das histórias: pistas, NPCs, segredos e turnos em uma teia investigativa assíncrona — com relógio do mundo de 24h a 48h, mural de evidências e fatos reais.
           </p>
         </div>
+
+        {/* Login Rápido na Página Inicial */}
+        {!isCheckingAuth && !userEmail && !localUserName && (
+          <section
+            id="login-rapido"
+            className="bg-obsidian-900/95 border border-gold-600/50 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif font-bold text-base sm:text-lg text-parchment-100">
+                  {supabaseEnabled ? 'Entrar na sua Conta' : 'Identificação Rápida'}
+                </h2>
+                <p className="text-xs text-parchment-300/75">
+                  {supabaseEnabled
+                    ? 'Acesse suas crônicas com e-mail e senha ou crie sua conta em segundos.'
+                    : 'Digite seu nome ou apelido de jogador para começar.'}
+                </p>
+              </div>
+              {supabaseEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSignUpMode(!isSignUpMode);
+                    setLoginError('');
+                    setLoginInfo('');
+                  }}
+                  className="text-xs font-serif text-gold-400 hover:text-gold-300 underline"
+                >
+                  {isSignUpMode ? 'Já tenho conta' : 'Criar conta'}
+                </button>
+              )}
+            </div>
+
+            {supabaseEnabled ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!loginEmail.trim() || loginPassword.length < 6) return;
+                  setIsLoggingIn(true);
+                  setLoginError('');
+                  setLoginInfo('');
+                  try {
+                    const supabase = getBrowserSupabaseClient();
+                    if (isSignUpMode) {
+                      const { data, error } = await supabase.auth.signUp({
+                        email: loginEmail.trim(),
+                        password: loginPassword,
+                      });
+                      if (error) {
+                        setLoginError(error.message);
+                      } else if (data.session?.user?.email) {
+                        setUserEmail(data.session.user.email);
+                      } else {
+                        setLoginInfo('Conta criada! Verifique seu e-mail para confirmar.');
+                      }
+                    } else {
+                      const { data, error } = await supabase.auth.signInWithPassword({
+                        email: loginEmail.trim(),
+                        password: loginPassword,
+                      });
+                      if (error) {
+                        setLoginError('E-mail ou senha inválidos.');
+                      } else if (data.user?.email) {
+                        setUserEmail(data.user.email);
+                      }
+                    }
+                  } catch {
+                    setLoginError('Erro ao autenticar.');
+                  } finally {
+                    setIsLoggingIn(false);
+                  }
+                }}
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              >
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="seu@email.com"
+                  className="bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-2 text-xs text-parchment-100 focus:outline-none"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Senha (mín. 6 caracteres)"
+                  className="bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-2 text-xs text-parchment-100 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={isLoggingIn || !loginEmail.trim() || loginPassword.length < 6}
+                  className="py-2 px-4 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl transition-colors disabled:opacity-50"
+                >
+                  {isLoggingIn
+                    ? 'Entrando...'
+                    : isSignUpMode
+                    ? 'Criar Conta'
+                    : 'Entrar'}
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = loginName.trim();
+                  if (!clean) return;
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('anansi_local_user', clean);
+                  }
+                  setLocalUserName(clean);
+                  setLoginName('');
+                }}
+                className="flex flex-col sm:flex-row gap-2.5"
+              >
+                <input
+                  type="text"
+                  required
+                  value={loginName}
+                  onChange={(e) => setLoginName(e.target.value)}
+                  placeholder="Seu nome ou apelido (ex: Rafael)"
+                  className="flex-1 bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-2 text-xs text-parchment-100 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!loginName.trim()}
+                  className="py-2 px-5 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl transition-colors disabled:opacity-50"
+                >
+                  Entrar
+                </button>
+              </form>
+            )}
+
+            {loginError && (
+              <p className="text-xs text-crimson-400">{loginError}</p>
+            )}
+            {loginInfo && (
+              <p className="text-xs text-emerald-300">{loginInfo}</p>
+            )}
+          </section>
+        )}
 
         {/* Minhas Crônicas (Mesas Criadas ou Participantes) */}
         {supabaseEnabled && isCheckingAuth ? (
