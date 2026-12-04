@@ -8,7 +8,7 @@ import {
   Character,
   SceneMentionRef,
 } from '@/types/game';
-import { getTierDescription } from '@/lib/dice/roll3d6';
+import { getTierDescription, redactBlindDiceRoll } from '@/lib/dice/roll3d6';
 import { getAbilityMeta, getSkillMeta } from '@/lib/rules/catalogs';
 import { AudioPlayer } from './AudioPlayer';
 import { DiceResultBlock } from './DiceResultBlock';
@@ -44,6 +44,7 @@ interface SceneFeedProps {
   onEditEntry?: (entryId: string, newText: string) => Promise<void>;
   onDeleteEntry?: (entryId: string) => Promise<void>;
   onSelectMentionRef?: (ref: SceneMentionRef) => void;
+  onRevealBlindRoll?: (entryId: string) => Promise<void>;
 }
 
 export const SceneFeed: React.FC<SceneFeedProps> = ({
@@ -59,6 +60,7 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
   onEditEntry,
   onDeleteEntry,
   onSelectMentionRef,
+  onRevealBlindRoll,
 }) => {
   const [isNarrativeExpanded, setIsNarrativeExpanded] = useState(true);
   const [openMenuEntryId, setOpenMenuEntryId] = useState<string | null>(null);
@@ -545,8 +547,12 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
             {/* Card Integrado ou Compacto de Rolagem 3d6 */}
             {entry.diceRoll && (
               <DiceResultBlock
-                roll={entry.diceRoll}
+                roll={redactBlindDiceRoll(entry.diceRoll, currentUserRole === 'gm')}
                 compact={entry.diceRoll.rollMode === 'quick'}
+                viewerIsGM={currentUserRole === 'gm'}
+                onRevealBlindRoll={
+                  onRevealBlindRoll ? () => onRevealBlindRoll(entry.id) : undefined
+                }
               />
             )}
           </article>

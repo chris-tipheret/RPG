@@ -81,6 +81,7 @@ export class WebAudioAtmosphereEngine {
   private musicTimers: any[] = [];
   private activeMusicNodes: { stop?: () => void; disconnect: () => void }[] = [];
   private activeVoiceIds: Set<string> = new Set();
+  private lastDiceRollAtMs: number = 0;
 
   // Inscrições de ouvintes de estado
   private subscribers: Set<(state: AudioEngineState) => void> = new Set();
@@ -1415,32 +1416,125 @@ export class WebAudioAtmosphereEngine {
     osc.stop(time + 0.05);
   }
 
-  public playDiceRollSound() {
+  private playFeltBoneImpact(
+    time: number,
+    baseFreq: number,
+    intensity: number = 1,
+    pan: number = 0
+  ) {
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    // Corpo grave do impacto na madeira forrada com feltro
+    const bodyOsc = this.ctx.createOscillator();
+    const bodyFilter = this.ctx.createBiquadFilter();
+    const bodyGain = this.ctx.createGain();
+
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(baseFreq, time);
+    bodyOsc.frequency.exponentialRampToValueAtTime(Math.max(48, baseFreq * 0.42), time + 0.055);
+
+    bodyFilter.type = 'lowpass';
+    bodyFilter.frequency.setValueAtTime(Math.min(1800, baseFreq * 2.1), time);
+    bodyFilter.Q.setValueAtTime(1.4, time);
+
+    const safeIntensity = Math.max(0.08, Math.min(1.2, intensity));
+    bodyGain.gain.setValueAtTime(0.001, time);
+    bodyGain.gain.linearRampToValueAtTime(0.32 * safeIntensity, time + 0.004);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, time + 0.065);
+
+    bodyOsc.connect(bodyFilter);
+    bodyFilter.connect(bodyGain);
+    this.connectWithPan(bodyGain, this.sfxGain, pan);
+
+    bodyOsc.start(time);
+    bodyOsc.stop(time + 0.075);
+
+    // Transiente seco de osso/marfim
+    this.playWoodDieClick(time, baseFreq * 2.15, safeIntensity * 0.72, pan);
+  }
+
+  private playFeltShakeBurst(time: number, duration: number = 0.14, intensity: number = 0.25) {
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const sampleRate = this.ctx.sampleRate;
+    const bufferSize = Math.max(64, Math.floor(sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.sin((i / bufferSize) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(920, time);
+    filter.Q.setValueAtTime(1.5, time);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(0.14 * intensity, time + duration * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    noise.start(time);
+  }
+
+  /**
+   * Sequência orgânica de 3d6 de osso/madeira quicando no feltro:
+   * - Chacoalhar inicial (0ms–220ms)
+   * - 3 pousos assíncronos (~420ms, ~680ms, ~950ms) com micro-quique secundário
+   * - Proteção anti-spam (>= 180ms) e respeito a isMuted / sfxVolume
+   */
+  public playNaturalDiceSequence() {
+    if (this.isMuted || this.sfxVolume <= 0) return;
+
+    const nowMs = Date.now();
+    if (nowMs - this.lastDiceRollAtMs < 180) return;
+    this.lastDiceRollAtMs = nowMs;
+
     this.initContext();
     if (!this.ctx || !this.sfxGain || this.isMuted) return;
 
     const now = this.ctx.currentTime;
 
-    // Fase 1: Chacoalhar no copo (0ms - 200ms)
+    // Fase 1: Chacoalhar orgânico de dados de osso na mão/copo (0ms - 220ms)
+    this.playFeltShakeBurst(now, 0.19, 0.9);
     for (let i = 0; i < 4; i++) {
-      const t = now + i * 0.048 + Math.random() * 0.015;
-      const freq = 550 + Math.random() * 280;
-      this.playWoodDieClick(t, freq, 0.5, (Math.random() - 0.5) * 0.4);
+      const t = now + 0.02 + i * 0.052 + Math.random() * 0.012;
+      const freq = 420 + Math.random() * 210;
+      const pan = (Math.random() - 0.5) * 0.35;
+      this.playWoodDieClick(t, freq, 0.38 + i * 0.06, pan);
     }
 
-    // Fase 2: Lançamento e rolamento na madeira (220ms - 540ms)
-    const numBounces = 9;
-    let t = now + 0.22;
-    let delta = 0.035;
+    // Fase 2: 3 pousos assíncronos no feltro/madeira (~420ms, ~680ms, ~950ms) com micro-quique
+    const landings = [
+      { delaySec: 0.42, freq: 215 + Math.random() * 35, pan: -0.35, bounceOffset: 0.058 },
+      { delaySec: 0.68, freq: 245 + Math.random() * 35, pan: 0.04, bounceOffset: 0.062 },
+      { delaySec: 0.95, freq: 195 + Math.random() * 30, pan: 0.36, bounceOffset: 0.068 },
+    ];
 
-    for (let i = 0; i < numBounces; i++) {
-      const freq = 360 + Math.random() * 320;
-      const intensity = Math.max(0.2, 0.9 - (i / numBounces) * 0.65);
-      const pan = (Math.random() * 2 - 1) * 0.5;
-      this.playWoodDieClick(t, freq, intensity, pan);
-      t += delta;
-      delta += 0.007;
-    }
+    landings.forEach((landing, idx) => {
+      const tMain = now + landing.delaySec;
+      const intensity = 0.85 - idx * 0.06;
+      this.playFeltBoneImpact(tMain, landing.freq, intensity, landing.pan);
+      // Micro-quique secundário mais leve e agudo
+      this.playFeltBoneImpact(
+        tMain + landing.bounceOffset,
+        landing.freq * 1.24,
+        intensity * 0.36,
+        landing.pan * 0.85
+      );
+    });
+  }
+
+  public playDiceRollSound() {
+    this.playNaturalDiceSequence();
   }
 
   public playDiceRoll(options?: { count?: number; intensity?: number }) {

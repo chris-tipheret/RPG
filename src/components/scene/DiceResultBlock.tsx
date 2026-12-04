@@ -4,7 +4,7 @@ import React from 'react';
 import { DiceRoll3d6 } from '@/types/game';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { getAbilityMeta, getSkillMeta } from '@/lib/rules/catalogs';
-import { Dices, Sparkles, Skull, Zap } from 'lucide-react';
+import { Dices, Sparkles, Skull, Zap, Eye, EyeOff } from 'lucide-react';
 
 interface DiceDiePillProps {
   value: number;
@@ -56,17 +56,67 @@ interface DiceResultBlockProps {
   roll: DiceRoll3d6;
   compact?: boolean;
   hideQuickBadge?: boolean;
+  viewerIsGM?: boolean;
+  onRevealBlindRoll?: () => void;
 }
 
 export const DiceResultBlock: React.FC<DiceResultBlockProps> = ({
   roll,
   compact = false,
   hideQuickBadge = false,
+  viewerIsGM = false,
+  onRevealBlindRoll,
 }) => {
   const tierMeta = getTierDescription(roll.tier);
   const isCrit = roll.tier === 'critico_historico';
   const isDisaster = roll.tier === 'falha_grave';
   const isQuick = roll.rollMode === 'quick';
+  const isUnrevealedBlind = Boolean(roll.isBlind && !roll.isRevealed);
+
+  if (isUnrevealedBlind && !viewerIsGM) {
+    return (
+      <div
+        className={`rounded-xl border border-gold-600/40 bg-obsidian-950/90 ${
+          compact ? 'p-2.5' : 'p-3 sm:p-3.5'
+        } space-y-2.5`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            {isQuick && !hideQuickBadge && (
+              <span className="inline-flex items-center gap-1 bg-obsidian-800 border border-gold-500/50 text-gold-300 text-[10px] font-serif font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0">
+                <Zap className="w-2.5 h-2.5 text-gold-400" />
+                <span>Rolagem Solta</span>
+              </span>
+            )}
+            <span className="flex items-center gap-1.5 text-xs font-serif font-bold text-gold-400 min-w-0 truncate">
+              <EyeOff className="w-3.5 h-3.5 shrink-0 text-gold-400" />
+              <span className="truncate">{roll.quickLabel || roll.intent}</span>
+            </span>
+          </div>
+
+          <span className="px-2.5 py-0.5 rounded-lg border border-gold-600/40 bg-obsidian-900 text-gold-300/80 font-mono font-bold text-xs shrink-0">
+            ?
+          </span>
+        </div>
+
+        <div className="flex items-center justify-center gap-2 bg-obsidian-900/80 border border-obsidian-800 rounded-xl px-3 py-2.5">
+          {[0, 1, 2].map((idx) => (
+            <span
+              key={idx}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl border-2 border-gold-600/40 bg-obsidian-950 text-gold-400/70 font-mono font-extrabold text-xs flex items-center justify-center select-none"
+            >
+              ?
+            </span>
+          ))}
+        </div>
+
+        <div className="px-3 py-2 rounded-lg text-xs text-center bg-obsidian-900/90 border border-gold-600/30 text-gold-200 font-serif flex items-center justify-center gap-1.5">
+          <EyeOff className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+          <span>🎲 Rolagem Cega — aguardando o Mestre revelar</span>
+        </div>
+      </div>
+    );
+  }
 
   const formatSigned = (val: number) => (val > 0 ? `+${val}` : `${val}`);
 
@@ -87,6 +137,18 @@ export const DiceResultBlock: React.FC<DiceResultBlockProps> = ({
       {/* Cabeçalho do Bloco 3d6 */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          {isUnrevealedBlind && viewerIsGM && (
+            <span className="inline-flex items-center gap-1 bg-amber-950/80 border border-amber-500/60 text-amber-200 text-[10px] font-serif font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0">
+              <EyeOff className="w-2.5 h-2.5 text-amber-300" />
+              <span>Rolagem Cega (Oculta)</span>
+            </span>
+          )}
+          {roll.isBlind && roll.isRevealed && (
+            <span className="inline-flex items-center gap-1 bg-emerald-950/70 border border-emerald-500/50 text-emerald-200 text-[10px] font-serif font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0">
+              <Eye className="w-2.5 h-2.5 text-emerald-300" />
+              <span>Revelada</span>
+            </span>
+          )}
           {isQuick && !hideQuickBadge && (
             <span className="inline-flex items-center gap-1 bg-obsidian-800 border border-gold-500/50 text-gold-300 text-[10px] font-serif font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0">
               <Zap className="w-2.5 h-2.5 text-gold-400" />
@@ -181,6 +243,19 @@ export const DiceResultBlock: React.FC<DiceResultBlockProps> = ({
         <span className="font-serif font-bold tracking-wide">{tierMeta.label}: </span>
         <span>{tierMeta.narrativeHint}</span>
       </div>
+
+      {isUnrevealedBlind && viewerIsGM && (
+        <div className="flex justify-end pt-0.5">
+          <button
+            type="button"
+            onClick={() => onRevealBlindRoll?.()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs shadow-gold-glow transition-all active:scale-95"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Revelar Rolagem</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

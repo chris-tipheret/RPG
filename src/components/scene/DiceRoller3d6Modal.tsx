@@ -1,16 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AbilityId, Character, DiceRoll3d6, SkillId } from '@/types/game';
 import { execute3d6Roll, getTierDescription, reroll3d6Die } from '@/lib/dice/roll3d6';
 import {
   ABILITIES_CATALOG,
   SKILLS_CATALOG,
   getAbilityMeta,
-  getQualityMeta,
   getSkillMeta,
 } from '@/lib/rules/catalogs';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
+import { DiceTray3d6 } from './DiceTray3d6';
 import {
   Dices,
   Check,
@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Flame,
   RotateCcw,
+  EyeOff,
 } from 'lucide-react';
 
 export interface DiceRollPrefill {
@@ -38,133 +39,6 @@ interface DiceRoller3d6ModalProps {
   onConfirmRoll: (roll: DiceRoll3d6, totalBreathSpent: number) => void;
 }
 
-const FACE_BASE_ANGLES: Record<number, { x: number; y: number }> = {
-  1: { x: 0, y: 0 },
-  2: { x: 0, y: 90 },
-  3: { x: -90, y: 0 },
-  4: { x: 90, y: 0 },
-  5: { x: 0, y: -90 },
-  6: { x: 0, y: 180 },
-};
-
-const DieFaceRenderer: React.FC<{ faceNumber: number }> = ({ faceNumber }) => {
-  return (
-    <div className={`die-face face-${faceNumber}`}>
-      <div className="grid grid-cols-3 grid-rows-3 w-full h-full p-1">
-        {faceNumber === 1 && (
-          <span className="pip pip-gold col-start-2 row-start-2 shadow-[0_0_6px_rgba(200,162,83,0.8)]" />
-        )}
-        {faceNumber === 2 && (
-          <>
-            <span className="pip col-start-3 row-start-1" />
-            <span className="pip col-start-1 row-start-3" />
-          </>
-        )}
-        {faceNumber === 3 && (
-          <>
-            <span className="pip col-start-3 row-start-1" />
-            <span className="pip pip-gold col-start-2 row-start-2" />
-            <span className="pip col-start-1 row-start-3" />
-          </>
-        )}
-        {faceNumber === 4 && (
-          <>
-            <span className="pip col-start-1 row-start-1" />
-            <span className="pip col-start-3 row-start-1" />
-            <span className="pip col-start-1 row-start-3" />
-            <span className="pip col-start-3 row-start-3" />
-          </>
-        )}
-        {faceNumber === 5 && (
-          <>
-            <span className="pip col-start-1 row-start-1" />
-            <span className="pip col-start-3 row-start-1" />
-            <span className="pip pip-gold col-start-2 row-start-2" />
-            <span className="pip col-start-1 row-start-3" />
-            <span className="pip col-start-3 row-start-3" />
-          </>
-        )}
-        {faceNumber === 6 && (
-          <>
-            <span className="pip col-start-1 row-start-1" />
-            <span className="pip col-start-1 row-start-2" />
-            <span className="pip col-start-1 row-start-3" />
-            <span className="pip col-start-3 row-start-1" />
-            <span className="pip col-start-3 row-start-2" />
-            <span className="pip col-start-3 row-start-3" />
-          </>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const SingleDie3D: React.FC<{
-  dieIndex: 0 | 1 | 2;
-  isRolling: boolean;
-  isSettled: boolean;
-  targetRotation: { x: number; y: number };
-  durationMs: number;
-  hasImpacted: boolean;
-  selectable?: boolean;
-  selected?: boolean;
-  rerolled?: boolean;
-  onSelect?: () => void;
-}> = ({
-  isRolling,
-  isSettled,
-  targetRotation,
-  durationMs,
-  hasImpacted,
-  selectable,
-  selected,
-  rerolled,
-  onSelect,
-}) => {
-  return (
-    <div
-      onClick={selectable ? onSelect : undefined}
-      className={`flex flex-col items-center relative select-none ${
-        selectable ? 'cursor-pointer group' : ''
-      }`}
-    >
-      <div
-        className={`relative transition-all duration-300 ${
-          isRolling && !isSettled ? 'animate-die-hop' : 'transform-none'
-        } ${selected ? 'ring-2 ring-gold-400 rounded-xl p-1 bg-gold-500/10' : ''} ${
-          rerolled ? 'ring-2 ring-emerald-400 rounded-xl p-1' : ''
-        }`}
-      >
-        <div className="dice-scene w-14 h-14 sm:w-16 sm:h-16 relative my-2">
-          <div
-            className="die-3d-cube"
-            style={{
-              transform: `rotateX(${targetRotation.x}deg) rotateY(${targetRotation.y}deg)`,
-              transition: isRolling
-                ? `transform ${durationMs}ms cubic-bezier(0.18, 0.89, 0.32, 1.15)`
-                : 'transform 0.4s ease-out',
-            }}
-          >
-            {[1, 2, 3, 4, 5, 6].map((num) => (
-              <DieFaceRenderer key={num} faceNumber={num} />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div
-        className={`w-12 sm:w-14 h-3 bg-black/60 rounded-full blur-[3px] -mt-1 transition-all duration-300 ${
-          isRolling && !isSettled ? 'scale-75 opacity-40' : 'scale-95 opacity-90'
-        }`}
-      />
-
-      {hasImpacted && (
-        <div className="absolute -bottom-1 w-16 h-5 rounded-full border border-gold-400/80 bg-gold-400/20 blur-[2px] pointer-events-none die-impact-ripple" />
-      )}
-    </div>
-  );
-};
-
 export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
   isOpen,
   onClose,
@@ -180,38 +54,29 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
   const [useRitualVeil, setUseRitualVeil] = useState(false);
   const [appliedConditionIds, setAppliedConditionIds] = useState<string[]>([]);
   const [mod, setMod] = useState<number>(0);
+  const [isBlind, setIsBlind] = useState(false);
 
-  // Estados de física e animação
+  // Estados de física e animação (DiceTray3d6)
   const [isRolling, setIsRolling] = useState(false);
-  const [settledDice, setSettledDice] = useState<[boolean, boolean, boolean]>([true, true, true]);
-  const [impactActive, setImpactActive] = useState<[boolean, boolean, boolean]>([false, false, false]);
+  const [trayDice, setTrayDice] = useState<[number, number, number]>([3, 5, 2]);
   const [currentResult, setCurrentResult] = useState<DiceRoll3d6 | null>(null);
   const [showDramaticReveal, setShowDramaticReveal] = useState(false);
-  const [rollStageText, setRollStageText] = useState('');
   const [selectedDieForReroll, setSelectedDieForReroll] = useState<0 | 1 | 2 | null>(null);
 
-  const rollCountRef = useRef(1);
-  const [rotations, setRotations] = useState<[
-    { x: number; y: number },
-    { x: number; y: number },
-    { x: number; y: number }
-  ]>([
-    { x: 0, y: 0 },
-    { x: 0, y: 90 },
-    { x: -90, y: 0 },
-  ]);
+  const pendingRollRef = useRef<DiceRoll3d6 | null>(null);
 
   useEffect(() => {
     if (isOpen) {
+      pendingRollRef.current = null;
       setCurrentResult(null);
       setShowDramaticReveal(false);
       setIsRolling(false);
-      setSettledDice([true, true, true]);
-      setImpactActive([false, false, false]);
+      setTrayDice([3, 5, 2]);
       setSelectedDieForReroll(null);
       setUseQuality(false);
       setSpendBreathBefore(false);
       setUseRitualVeil(false);
+      setIsBlind(false);
       setAppliedConditionIds((activeCharacter?.conditions || []).map((c) => c.id));
       if (prefill) {
         setIntent(prefill.intent || '');
@@ -226,6 +91,18 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
       }
     }
   }, [isOpen, activeCharacter, prefill]);
+
+  const handleTrayAnimationComplete = useCallback(() => {
+    const roll = pendingRollRef.current;
+    if (!roll) return;
+    pendingRollRef.current = null;
+    setCurrentResult(roll);
+    setIsRolling(false);
+    setShowDramaticReveal(true);
+    try {
+      getAtmosphereEngine().playDiceRevealSound(roll.tier);
+    } catch (e) {}
+  }, []);
 
   if (!isOpen) return null;
 
@@ -259,74 +136,17 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
       isRitualRoll: canShowRitualToggle && useRitualVeil,
     });
 
-    rollCountRef.current += 1;
-    const currentCount = rollCountRef.current;
+    if (isBlind) {
+      roll.isBlind = true;
+      roll.isRevealed = false;
+    }
 
-    setRotations([
-      {
-        x: (currentCount * 4 + 3) * 360 + FACE_BASE_ANGLES[roll.dice[0]].x,
-        y: (currentCount * 5 + 4) * 360 + FACE_BASE_ANGLES[roll.dice[0]].y,
-      },
-      {
-        x: (currentCount * 4 + 5) * 360 + FACE_BASE_ANGLES[roll.dice[1]].x,
-        y: (currentCount * 5 + 7) * 360 + FACE_BASE_ANGLES[roll.dice[1]].y,
-      },
-      {
-        x: (currentCount * 4 + 7) * 360 + FACE_BASE_ANGLES[roll.dice[2]].x,
-        y: (currentCount * 5 + 10) * 360 + FACE_BASE_ANGLES[roll.dice[2]].y,
-      },
-    ]);
-
-    setIsRolling(true);
+    pendingRollRef.current = roll;
+    setTrayDice(roll.dice);
     setCurrentResult(null);
     setShowDramaticReveal(false);
     setSelectedDieForReroll(null);
-    setSettledDice([false, false, false]);
-    setImpactActive([false, false, false]);
-    setRollStageText('Lançando os dados de osso na mesa de mogno...');
-
-    try {
-      getAtmosphereEngine().playDiceRollSound();
-    } catch (e) {}
-
-    setTimeout(() => {
-      setSettledDice([true, false, false]);
-      setImpactActive([true, false, false]);
-      setRollStageText(`1º Dado assentado: [ ${roll.dice[0]} ]`);
-      try {
-        getAtmosphereEngine().playDiceImpact(175, 0.75, -0.5);
-      } catch (e) {}
-      setTimeout(() => setImpactActive((prev) => [false, prev[1], prev[2]]), 400);
-    }, 650);
-
-    setTimeout(() => {
-      setSettledDice([true, true, false]);
-      setImpactActive([false, true, false]);
-      setRollStageText(`Soma parcial: ${roll.dice[0] + roll.dice[1]} ... Revelando o destino!`);
-      try {
-        getAtmosphereEngine().playDiceImpact(155, 0.85, 0.0);
-      } catch (e) {}
-      setTimeout(() => setImpactActive((prev) => [prev[0], false, prev[2]]), 400);
-    }, 1200);
-
-    setTimeout(() => {
-      setSettledDice([true, true, true]);
-      setImpactActive([false, false, true]);
-      setRollStageText('Assentando a sorte nos anais do Império...');
-      try {
-        getAtmosphereEngine().playDiceImpact(135, 1.1, 0.5);
-      } catch (e) {}
-      setTimeout(() => setImpactActive([false, false, false]), 400);
-    }, 1750);
-
-    setTimeout(() => {
-      setCurrentResult(roll);
-      setIsRolling(false);
-      setShowDramaticReveal(true);
-      try {
-        getAtmosphereEngine().playDiceRevealSound(roll.tier);
-      } catch (e) {}
-    }, 2150);
+    setIsRolling(true);
   };
 
   const handleRerollSelectedDie = () => {
@@ -334,20 +154,7 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
     if (breathAvailable - breathCostPreRoll < 1) return;
 
     const updated = reroll3d6Die(currentResult, selectedDieForReroll);
-    rollCountRef.current += 1;
-    const c = rollCountRef.current;
-    const idx = selectedDieForReroll;
-    const newFace = updated.dice[idx];
-
-    setRotations((prev) => {
-      const next = [...prev] as typeof prev;
-      next[idx] = {
-        x: (c * 3 + 2) * 360 + FACE_BASE_ANGLES[newFace].x,
-        y: (c * 4 + 3) * 360 + FACE_BASE_ANGLES[newFace].y,
-      };
-      return next;
-    });
-
+    setTrayDice(updated.dice);
     setCurrentResult(updated);
     setSelectedDieForReroll(null);
     try {
@@ -365,7 +172,10 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
         (currentResult.breathSpentBefore ? 1 : 0) +
         (currentResult.isRitualRoll ? 1 : 0) +
         (currentResult.breathSpentReroll ? 1 : 0);
-      onConfirmRoll(currentResult, totalBreathSpent);
+      const finalRoll: DiceRoll3d6 = isBlind
+        ? { ...currentResult, isBlind: true, isRevealed: false }
+        : { ...currentResult, isBlind: false };
+      onConfirmRoll(finalRoll, totalBreathSpent);
       onClose();
       setCurrentResult(null);
       setIntent('');
@@ -581,47 +391,41 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Rolagem Cega */}
+            <label
+              className={`flex items-center justify-between gap-2 text-xs px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${
+                isBlind
+                  ? 'bg-amber-950/50 border-amber-500/60 text-amber-200'
+                  : 'bg-obsidian-900/70 border-obsidian-700 text-parchment-300'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <EyeOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Rolagem Cega (Ocultar resultado dos jogadores)</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={isBlind}
+                onChange={(e) => setIsBlind(e.target.checked)}
+                className="accent-amber-500 w-3.5 h-3.5 shrink-0"
+              />
+            </label>
           </div>
         </div>
 
-        {/* Bandeja 3D */}
-        <div className="mahogany-table rounded-2xl p-4 sm:p-5 border-2 border-[#54321A] relative overflow-hidden shadow-2xl">
-          <div className="absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 border-gold-500/50 rounded-tl" />
-          <div className="absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 border-gold-500/50 rounded-tr" />
-          <div className="absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 border-gold-500/50 rounded-bl" />
-          <div className="absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 border-gold-500/50 rounded-br" />
-
-          {isRolling && (
-            <div className="text-center mb-3">
-              <span className="inline-block text-xs font-serif text-gold-300/90 tracking-wide animate-pulse bg-black/60 px-3 py-1 rounded-full border border-gold-600/30">
-                {rollStageText}
-              </span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-center gap-6 sm:gap-10 py-2">
-            {([0, 1, 2] as const).map((idx) => (
-              <SingleDie3D
-                key={idx}
-                dieIndex={idx}
-                isRolling={isRolling}
-                isSettled={settledDice[idx]}
-                targetRotation={rotations[idx]}
-                durationMs={idx === 0 ? 650 : idx === 1 ? 1200 : 1750}
-                hasImpacted={impactActive[idx]}
-                selectable={
-                  Boolean(currentResult && showDramaticReveal && !currentResult.breathSpentReroll && remainingBreathAfterResult >= 1)
-                }
-                selected={selectedDieForReroll === idx}
-                rerolled={currentResult?.rerolledDieIndex === idx}
-                onSelect={() => setSelectedDieForReroll(idx)}
-              />
-            ))}
-          </div>
-
+        {/* Bandeja 3d6 Ultranatural */}
+        <div className="space-y-1.5">
+          <DiceTray3d6
+            dice={trayDice}
+            isRolling={isRolling}
+            tier={currentResult?.tier}
+            isBlind={isBlind}
+            onAnimationComplete={handleTrayAnimationComplete}
+          />
           {!isRolling && !currentResult && (
-            <p className="text-center text-[11px] text-parchment-300/50 font-serif italic mt-2">
-              Bandeja de Mogno e Dados de Osso Talhado da Nau Capitânia
+            <p className="text-center text-[11px] text-parchment-300/60 font-serif italic">
+              Bandeja de Mogno e Dados de Osso Talhado • ANANSI
             </p>
           )}
         </div>
@@ -713,12 +517,37 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
               <p className="leading-relaxed opacity-95">{tierInfo.narrativeHint}</p>
             </div>
 
+            {isBlind && (
+              <div className="bg-amber-950/50 border border-amber-500/50 px-2.5 py-2 rounded-lg flex items-center gap-2 text-[11px] text-amber-200">
+                <EyeOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>
+                  Rolagem Cega ativa: ao publicar no Feed, dados e total ficarão ocultos dos jogadores até o Mestre revelar.
+                </span>
+              </div>
+            )}
+
             {/* Rerrolagem Pós-Rolagem com Fôlego */}
             {!currentResult.breathSpentReroll && remainingBreathAfterResult >= 1 && (
               <div className="bg-obsidian-900/90 border border-gold-600/40 p-2.5 rounded-lg space-y-2">
                 <p className="text-[11px] text-parchment-200">
-                  Deseja melhorar a sorte? Clique em um dos 3 dados acima e gaste 1 Fôlego para rerrolar ({remainingBreathAfterResult} restante{remainingBreathAfterResult > 1 ? 's' : ''}).
+                  Deseja melhorar a sorte? Selecione um dos 3 dados e gaste 1 Fôlego para rerrolar ({remainingBreathAfterResult} restante{remainingBreathAfterResult > 1 ? 's' : ''}).
                 </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([0, 1, 2] as const).map((idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedDieForReroll(idx)}
+                      className={`py-1.5 px-2 rounded-lg border text-xs font-mono font-bold transition-colors ${
+                        selectedDieForReroll === idx
+                          ? 'bg-gold-500/25 border-gold-400 text-gold-200'
+                          : 'bg-obsidian-850 border-obsidian-700 text-parchment-200 hover:border-gold-600/50'
+                      }`}
+                    >
+                      {idx + 1}º: [{currentResult.dice[idx]}]
+                    </button>
+                  ))}
+                </div>
                 {selectedDieForReroll !== null && (
                   <button
                     type="button"

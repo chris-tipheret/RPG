@@ -47,7 +47,7 @@ import { CreateClueModal } from '@/components/gm/CreateClueModal';
 import { RollRequestModal } from '@/components/gm/RollRequestModal';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
 import { getSignatureSkill } from '@/lib/rules/catalogs';
-import { getTierDescription } from '@/lib/dice/roll3d6';
+import { getTierDescription, redactBlindEntriesForViewer } from '@/lib/dice/roll3d6';
 import { buildWhatsAppAlertText } from '@/lib/utils/whatsappAlert';
 import { Plus, Users, Compass, BookOpen, MapPin, Lock, Share2, Check, BookMarked, AlertCircle, Feather, Dices, Backpack, X, History } from 'lucide-react';
 
@@ -593,6 +593,23 @@ export default function ChronicleRoomPage() {
       showToast('Registro excluído da cena.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao excluir registro.', 'error');
+    }
+  };
+
+  const handleRevealBlindRoll = async (entryId: string) => {
+    const entry = sceneEntries.find((e) => e.id === entryId);
+    if (!entry?.diceRoll) return;
+    try {
+      const updated = await repo.updateSceneEntry(entryId, {
+        diceRoll: { ...entry.diceRoll, isRevealed: true },
+      });
+      setSceneEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      showToast('Rolagem cega revelada à mesa.');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Erro ao revelar rolagem cega.',
+        'error'
+      );
     }
   };
 
@@ -1234,7 +1251,10 @@ export default function ChronicleRoomPage() {
 
               {/* Feed Histórico */}
               <SceneFeed
-                entries={filteredEntries}
+                entries={redactBlindEntriesForViewer(
+                  filteredEntries,
+                  activeSession.role === 'gm'
+                )}
                 subScenes={visibleSubScenes}
                 characters={characters}
                 currentUserId={activeSession.playerId}
@@ -1255,6 +1275,7 @@ export default function ChronicleRoomPage() {
                 }}
                 onEditEntry={handleEditEntry}
                 onDeleteEntry={handleDeleteEntry}
+                onRevealBlindRoll={handleRevealBlindRoll}
                 onSelectMentionRef={(ref) => {
                   setHighlightedWebNodeId(ref.id);
                   setCurrentTab('mural');

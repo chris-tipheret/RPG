@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { AbilityId, Character, DiceRoll3d6, SkillId } from '@/types/game';
+import React, { useState } from 'react';
+import { AbilityId, Character, DiceRoll3d6, DiceRollTier, SkillId } from '@/types/game';
 import { execute3d6Roll } from '@/lib/dice/roll3d6';
 import {
   ABILITIES_CATALOG,
@@ -10,8 +10,9 @@ import {
   getSkillMeta,
 } from '@/lib/rules/catalogs';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
-import { DiceDiePill, DiceResultBlock } from './DiceResultBlock';
-import { Dices, Zap } from 'lucide-react';
+import { DiceResultBlock } from './DiceResultBlock';
+import { DiceTray3d6 } from './DiceTray3d6';
+import { Dices, Zap, EyeOff } from 'lucide-react';
 
 interface QuickRollPanelProps {
   activeCharacter?: Character;
@@ -34,20 +35,13 @@ export const QuickRollPanel: React.FC<QuickRollPanelProps> = ({
   const [selectedSkill, setSelectedSkill] = useState<SkillId | 'none'>('none');
   const [situationalMod, setSituationalMod] = useState<number>(0);
   const [customLabel, setCustomLabel] = useState('');
+  const [isBlind, setIsBlind] = useState(false);
 
   const [isRolling, setIsRolling] = useState(false);
   const [rollingFaces, setRollingFaces] = useState<[number, number, number]>([3, 5, 2]);
+  const [rollingTier, setRollingTier] = useState<DiceRollTier | undefined>(undefined);
   const [lastQuickRoll, setLastQuickRoll] = useState<DiceRoll3d6 | null>(null);
   const [rollError, setRollError] = useState<string | null>(null);
-  const spinIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (spinIntervalRef.current) {
-        clearInterval(spinIntervalRef.current);
-      }
-    };
-  }, []);
 
   const abilityBonus =
     rollFlavor === 'attribute' ? (activeCharacter?.abilities?.[selectedAbility] ?? 0) : 0;
@@ -67,15 +61,6 @@ export const QuickRollPanel: React.FC<QuickRollPanelProps> = ({
     try {
       getAtmosphereEngine().playDiceRollSound();
     } catch {}
-
-    // Animação rápida e tátil dos dados antes da publicação no Feed
-    spinIntervalRef.current = setInterval(() => {
-      setRollingFaces([
-        Math.floor(Math.random() * 6) + 1,
-        Math.floor(Math.random() * 6) + 1,
-        Math.floor(Math.random() * 6) + 1,
-      ]);
-    }, 90);
 
     try {
       const cleanedLabel = customLabel.trim();
@@ -101,15 +86,16 @@ export const QuickRollPanel: React.FC<QuickRollPanelProps> = ({
       roll.rollMode = 'quick';
       roll.isPure3d6 = rollFlavor === 'pure';
       roll.quickLabel = cleanedLabel || autoLabel;
-
-      await new Promise((resolve) => setTimeout(resolve, 620));
-
-      if (spinIntervalRef.current) {
-        clearInterval(spinIntervalRef.current);
-        spinIntervalRef.current = null;
+      if (isBlind) {
+        roll.isBlind = true;
+        roll.isRevealed = false;
       }
 
       setRollingFaces(roll.dice);
+      setRollingTier(roll.tier);
+
+      await new Promise((resolve) => setTimeout(resolve, 1050));
+
       setLastQuickRoll(roll);
 
       try {
@@ -118,10 +104,6 @@ export const QuickRollPanel: React.FC<QuickRollPanelProps> = ({
 
       await onPublishQuickRoll(roll);
     } catch (err) {
-      if (spinIntervalRef.current) {
-        clearInterval(spinIntervalRef.current);
-        spinIntervalRef.current = null;
-      }
       setRollError(err instanceof Error ? err.message : 'Erro ao publicar rolagem solta.');
     } finally {
       setIsRolling(false);
@@ -276,18 +258,37 @@ export const QuickRollPanel: React.FC<QuickRollPanelProps> = ({
         </div>
       </div>
 
-      {/* Animação Tátil ao Rolar */}
-      {isRolling && (
-        <div className="mahogany-table border border-gold-500/50 rounded-xl py-3 px-4 flex flex-col items-center gap-2 animate-in fade-in">
-          <div className="flex items-center gap-3">
-            {rollingFaces.map((val, idx) => (
-              <DiceDiePill key={idx} value={val} isRolling={true} />
-            ))}
-          </div>
-          <span className="text-[11px] font-serif text-gold-300 animate-pulse">
-            Rolando 3d6 na mesa de mogno...
+      {/* Toggle compacto de Rolagem Cega */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setIsBlind((prev) => !prev)}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-serif transition-colors ${
+            isBlind
+              ? 'bg-amber-950/70 border-amber-500/70 text-amber-200 font-bold'
+              : 'bg-obsidian-850 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+          }`}
+          title="Oculta os dados e o total dos jogadores até o Mestre revelar"
+        >
+          <EyeOff className="w-3.5 h-3.5 text-amber-300" />
+          <span>Rolagem Cega</span>
+        </button>
+        {isBlind && (
+          <span className="text-[10px] text-amber-300/80 font-sans">
+            Resultado visível apenas para o Mestre até ser revelado.
           </span>
-        </div>
+        )}
+      </div>
+
+      {/* Animação 60fps com parada sequencial 1->2->3 */}
+      {isRolling && (
+        <DiceTray3d6
+          dice={rollingFaces}
+          isRolling={isRolling}
+          tier={rollingTier}
+          isBlind={isBlind}
+          compact
+        />
       )}
 
       {/* Última Rolagem Solta Executada (prévia rápida) */}

@@ -137,6 +137,8 @@ export interface DiceRoll3d6 {
   rollMode?: 'integrated' | 'quick';
   quickLabel?: string;
   isPure3d6?: boolean;
+  isBlind?: boolean;
+  isRevealed?: boolean;
 }
 
 export type HistoricalEraPresetId =

@@ -38,6 +38,7 @@ import {
   Users,
   User,
   X,
+  EyeOff,
 } from 'lucide-react';
 
 const MIN_ACTION_CHARS = 5;
@@ -102,6 +103,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
   const [situationalMod, setSituationalMod] = useState<number>(0);
   const [useQuality, setUseQuality] = useState(false);
   const [spendBreath, setSpendBreath] = useState(false);
+  const [isBlindActionRoll, setIsBlindActionRoll] = useState(false);
 
   const trimmedText = text.trim();
   const charsMissing = Math.max(0, MIN_ACTION_CHARS - trimmedText.length);
@@ -128,6 +130,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
     setSituationalMod(0);
     setUseQuality(false);
     setSpendBreath(false);
+    setIsBlindActionRoll(false);
     setLinkedRefs([]);
     setShowWebPicker(false);
   };
@@ -220,6 +223,10 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
       });
 
       roll.rollMode = 'integrated';
+      if (isBlindActionRoll) {
+        roll.isBlind = true;
+        roll.isRevealed = false;
+      }
 
       await new Promise((resolve) => setTimeout(resolve, 420));
 
@@ -602,51 +609,67 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
           </div>
         </div>
 
-        {/* Modificadores opcionais da ficha */}
-        {activeCharacter && (
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {activeCharacter.qualities && activeCharacter.qualities.length > 0 && (
+        {/* Modificadores opcionais da ficha e Rolagem Cega */}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {activeCharacter && (
+            <>
+              {activeCharacter.qualities && activeCharacter.qualities.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setUseQuality((prev) => !prev)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors ${
+                    useQuality
+                      ? 'bg-gold-500/20 border-gold-400 text-gold-300 font-bold'
+                      : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+                  }`}
+                >
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Qualidade (+1)</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setUseQuality((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors ${
-                  useQuality
-                    ? 'bg-gold-500/20 border-gold-400 text-gold-300 font-bold'
+                disabled={breathAvailable < 1}
+                onClick={() => setSpendBreath((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                  spendBreath
+                    ? 'bg-emerald-950/70 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
                 }`}
+                title={
+                  breathAvailable < 1
+                    ? 'Sem Fôlego disponível no capítulo'
+                    : 'Gastar 1 ponto de Fôlego para ganhar +1 na rolagem'
+                }
               >
-                <ShieldCheck className="w-3 h-3" />
-                <span>Qualidade (+1)</span>
+                <Flame className="w-3 h-3" />
+                <span>Gastar Fôlego +1 ({breathAvailable}/{activeCharacter.breathMax ?? 3})</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              disabled={breathAvailable < 1}
-              onClick={() => setSpendBreath((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                spendBreath
-                  ? 'bg-emerald-950/70 border-emerald-500 text-emerald-300 font-bold'
-                  : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
-              }`}
-              title={
-                breathAvailable < 1
-                  ? 'Sem Fôlego disponível no capítulo'
-                  : 'Gastar 1 ponto de Fôlego para ganhar +1 na rolagem'
-              }
-            >
-              <Flame className="w-3 h-3" />
-              <span>Gastar Fôlego +1 ({breathAvailable}/{activeCharacter.breathMax ?? 3})</span>
-            </button>
+              {conditionPenalty < 0 && (
+                <span className="px-2 py-1 rounded-lg bg-crimson-950/60 border border-crimson-700/60 text-[10px] font-mono text-red-300 flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" />
+                  <span>Condições: {conditionPenalty}</span>
+                </span>
+              )}
+            </>
+          )}
 
-            {conditionPenalty < 0 && (
-              <span className="px-2 py-1 rounded-lg bg-crimson-950/60 border border-crimson-700/60 text-[10px] font-mono text-red-300 flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3" />
-                <span>Condições: {conditionPenalty}</span>
-              </span>
-            )}
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={() => setIsBlindActionRoll((prev) => !prev)}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors ${
+              isBlindActionRoll
+                ? 'bg-amber-950/70 border-amber-500/70 text-amber-200 font-bold'
+                : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+            }`}
+            title="Oculta os dados e o total dos jogadores até o Mestre revelar"
+          >
+            <EyeOff className="w-3 h-3 text-amber-300" />
+            <span>Rolagem Cega</span>
+          </button>
+        </div>
 
         {/* Trava visual explícita quando não há descrição suficiente */}
         {!canRollAction && (

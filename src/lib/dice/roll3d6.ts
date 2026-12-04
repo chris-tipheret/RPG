@@ -1,4 +1,4 @@
-import { AbilityId, DiceRoll3d6, DiceRollTier, SkillId } from '@/types/game';
+import { AbilityId, DiceRoll3d6, DiceRollTier, SceneEntry, SkillId } from '@/types/game';
 
 /**
  * Sistema de Resolução 3d6 — Modelo A (Dossiê 1808)
@@ -212,4 +212,45 @@ export function reroll3d6Die(
     isTriple: outcome.isTriple,
     tripleInsight: outcome.tripleInsight,
   };
+}
+
+export function redactBlindDiceRoll(
+  roll: DiceRoll3d6,
+  viewerIsGM: boolean
+): DiceRoll3d6 {
+  if (roll.isBlind && !roll.isRevealed && !viewerIsGM) {
+    return {
+      ...roll,
+      dice: [0, 0, 0],
+      baseSum: 0,
+      total: 0,
+      abilityBonus: 0,
+      skillBonus: 0,
+      qualityBonus: 0,
+      conditionPenalty: 0,
+      situationalMod: 0,
+      isNaturalExtreme: null,
+      isTriple: false,
+      tripleInsight: undefined,
+      previousDieValue: undefined,
+      rerolledDieIndex: undefined,
+    };
+  }
+  return roll;
+}
+
+export function redactBlindEntriesForViewer(
+  entries: SceneEntry[],
+  viewerIsGM: boolean
+): SceneEntry[] {
+  if (viewerIsGM) return entries;
+  return entries.map((entry) => {
+    if (!entry.diceRoll || !entry.diceRoll.isBlind || entry.diceRoll.isRevealed) {
+      return entry;
+    }
+    return {
+      ...entry,
+      diceRoll: redactBlindDiceRoll(entry.diceRoll, viewerIsGM),
+    };
+  });
 }
