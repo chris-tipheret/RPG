@@ -329,6 +329,34 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
         </div>
       )}
 
+      {/* Atalhos rápidos de formatação narrativa (Fala / Ação / Pensamento) */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[10px] font-serif text-parchment-300/60 mr-0.5">
+          Estilo:
+        </span>
+        {[
+          { label: 'Fala "..."', insert: '"..."', prefix: '"', suffix: '"' },
+          { label: 'Ação *...*', insert: '*...*', prefix: '*', suffix: '*' },
+          { label: 'Pensamento (~...~)', insert: '(~...~)', prefix: '(~', suffix: '~)' },
+        ].map((fmt) => (
+          <button
+            key={fmt.label}
+            type="button"
+            onClick={() => {
+              const cleaned = text.trim();
+              if (!cleaned) {
+                setText(`${fmt.prefix}${fmt.suffix}`);
+              } else {
+                setText(`${text}${text.endsWith(' ') || text.endsWith('\n') ? '' : ' '}${fmt.prefix}${fmt.suffix}`);
+              }
+            }}
+            className="px-2 py-0.5 rounded-full bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 hover:border-gold-500/40 text-[10px] font-serif text-parchment-300 hover:text-gold-300 transition-colors"
+          >
+            {fmt.label}
+          </button>
+        ))}
+      </div>
+
       {/* Campo de Descrição da Ação */}
       <div className="relative">
         <textarea

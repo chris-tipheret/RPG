@@ -270,6 +270,7 @@ export interface SceneEntry {
   diceRoll?: DiceRoll3d6;
   rollRequest?: RollRequestData;
   linkedRefs?: SceneMentionRef[];
+  reactions?: Record<string, string[]>; // emoji -> array of authorNames
   isEdited?: boolean;
   createdAt: string;
 }

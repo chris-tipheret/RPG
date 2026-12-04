@@ -31,6 +31,7 @@ import { AtmosphereMiniPlayer } from '@/components/layout/AtmosphereMiniPlayer';
 import { WorldClockBanner } from '@/components/layout/WorldClockBanner';
 import { RoleOnboardingModal } from '@/components/layout/RoleOnboardingModal';
 import { SceneFeed } from '@/components/scene/SceneFeed';
+import { SoundboardBar } from '@/components/scene/SoundboardBar';
 import { TurnComposer } from '@/components/scene/TurnComposer';
 import { QuickRollPanel } from '@/components/scene/QuickRollPanel';
 import { DiceRoller3d6Modal, DiceRollPrefill } from '@/components/scene/DiceRoller3d6Modal';
@@ -1253,6 +1254,14 @@ export default function ChronicleRoomPage() {
                 )}
               </div>
 
+              {/* Barra Compacta: Quem já agiu + Soundboard SFX */}
+              <SoundboardBar
+                characters={characters}
+                entries={filteredEntries}
+                campaignTitle={campaign.title}
+                inviteCode={campaign.inviteCode}
+              />
+
               {/* Feed Histórico */}
               <SceneFeed
                 entries={redactBlindEntriesForViewer(
@@ -1263,6 +1272,7 @@ export default function ChronicleRoomPage() {
                 characters={characters}
                 currentUserId={activeSession.playerId}
                 currentUserRole={activeSession.role}
+                currentActorName={activeSession.characterName || activeSession.playerName}
                 openingNarrative={chapter.openingNarrative}
                 chapterTitle={chapter.title}
                 activeSubSceneName={activeSubScene?.name}
@@ -1280,6 +1290,25 @@ export default function ChronicleRoomPage() {
                 onEditEntry={handleEditEntry}
                 onDeleteEntry={handleDeleteEntry}
                 onRevealBlindRoll={handleRevealBlindRoll}
+                onToggleReaction={async (entryId, emoji) => {
+                  const actor = activeSession.characterName || activeSession.playerName;
+                  setSceneEntries((prev) =>
+                    prev.map((e) => {
+                      if (e.id !== entryId) return e;
+                      const curr = { ...(e.reactions || {}) };
+                      const list = curr[emoji] ? [...curr[emoji]] : [];
+                      const idx = list.indexOf(actor);
+                      if (idx >= 0) list.splice(idx, 1);
+                      else list.push(actor);
+                      if (list.length === 0) delete curr[emoji];
+                      else curr[emoji] = list;
+                      return { ...e, reactions: curr };
+                    })
+                  );
+                  try {
+                    await repo.toggleSceneEntryReaction?.(entryId, emoji, actor);
+                  } catch {}
+                }}
                 onSelectMentionRef={(ref) => {
                   setHighlightedWebNodeId(ref.id);
                   setCurrentTab('mural');

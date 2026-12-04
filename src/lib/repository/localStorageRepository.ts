@@ -354,6 +354,33 @@ export class LocalStorageRepository implements IChronicleRepository {
     }
   }
 
+  async toggleSceneEntryReaction(
+    entryId: string,
+    emoji: string,
+    actorName: string
+  ): Promise<void> {
+    const store = this.getStore();
+    for (const chapId of Object.keys(store.sceneEntries)) {
+      const entry = store.sceneEntries[chapId].find((e) => e.id === entryId);
+      if (entry) {
+        if (!entry.reactions) entry.reactions = {};
+        const list = entry.reactions[emoji] || [];
+        if (list.includes(actorName)) {
+          const remaining = list.filter((u) => u !== actorName);
+          if (remaining.length === 0) {
+            delete entry.reactions[emoji];
+          } else {
+            entry.reactions[emoji] = remaining;
+          }
+        } else {
+          entry.reactions[emoji] = [...list, actorName];
+        }
+        this.saveStore(store);
+        return;
+      }
+    }
+  }
+
   // Mural de Pistas e Bolso
   async getClues(campaignId: string): Promise<Clue[]> {
     const store = this.getStore();

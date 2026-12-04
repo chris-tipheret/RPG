@@ -178,6 +178,7 @@ function mapSceneEntry(row: any): SceneEntry {
       Array.isArray(row.linked_refs) && row.linked_refs.length > 0
         ? row.linked_refs
         : undefined,
+    reactions: row.reactions || undefined,
     isEdited: Boolean(row.is_edited),
     createdAt: row.created_at,
   };
@@ -1359,6 +1360,49 @@ export class SupabaseRepository implements IChronicleRepository {
       .eq('id', messageId);
 
     if (updateError) throw new Error(updateError.message);
+  }
+
+  async toggleSceneEntryReaction(
+    entryId: string,
+    emoji: string,
+    actorName: string
+  ): Promise<void> {
+    const { data: current, error: fetchError } = await this.db
+      .from('scene_entries')
+      .select('reactions')
+      .eq('id', entryId)
+      .single();
+
+    if (fetchError) {
+      if (isMissingColumnError(fetchError, ['reactions'])) return;
+      throw new Error(fetchError.message);
+    }
+
+    const reactions: Record<string, string[]> = {
+      ...(current?.reactions || {}),
+    };
+    const list = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+    const idx = list.indexOf(actorName);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push(actorName);
+    }
+
+    if (list.length === 0) {
+      delete reactions[emoji];
+    } else {
+      reactions[emoji] = list;
+    }
+
+    const { error: updateError } = await this.db
+      .from('scene_entries')
+      .update({ reactions })
+      .eq('id', entryId);
+
+    if (updateError && !isMissingColumnError(updateError, ['reactions'])) {
+      throw new Error(updateError.message);
+    }
   }
 
   // ==================== UTILITÁRIO DEMO ====================

@@ -9,6 +9,15 @@ export type MusicTrackType =
   | 'tema_perseguicao'
   | 'silencio';
 
+export type SoundboardSfxId =
+  | 'espadas'
+  | 'trovao'
+  | 'tiro_polvora'
+  | 'taverna_brinde'
+  | 'porta_rangendo'
+  | 'grilo'
+  | 'trombeta_real';
+
 export interface AudioEngineState {
   currentAtmosphere: AtmosphereType;
   currentMusic: MusicTrackType;
@@ -1802,6 +1811,174 @@ export class WebAudioAtmosphereEngine {
     gainNode.connect(this.sfxGain);
 
     noise.start(now);
+  }
+
+  // =========================================================================
+  // SOUNDBOARD SFX (ONDA #6)
+  // =========================================================================
+
+  private lastSoundboardAt = 0;
+
+  public playSoundboardSfx(sfxId: SoundboardSfxId) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+
+    const nowMs = Date.now();
+    if (nowMs - this.lastSoundboardAt < 180) return;
+    this.lastSoundboardAt = nowMs;
+
+    const now = this.ctx.currentTime;
+    const sfxOut = this.sfxGain;
+
+    if (sfxId === 'espadas') {
+      // Lâminas metálicas chocando (dois ataques inarmônicos + brilho)
+      [0, 0.14].forEach((offset, i) => {
+        if (!this.ctx) return;
+        const freqs = i === 0 ? [1420, 2190, 3580] : [1680, 2610, 4120];
+        freqs.forEach((f) => {
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.88, now + offset + 0.35);
+          g.gain.setValueAtTime(0.14, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.38);
+          osc.connect(g);
+          g.connect(sfxOut);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.4);
+        });
+      });
+      return;
+    }
+
+    if (sfxId === 'trovao') {
+      // Trovão grave com ruído filtrado + estrondo sub-grave
+      const sr = this.ctx.sampleRate;
+      const len = Math.floor(sr * 1.6);
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(340, now);
+      lp.frequency.exponentialRampToValueAtTime(65, now + 1.5);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.02, now);
+      g.gain.linearRampToValueAtTime(0.65, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(sfxOut);
+      src.start(now);
+      return;
+    }
+
+    if (sfxId === 'tiro_polvora') {
+      // Estouro seco de pederneira + eco curto
+      const sr = this.ctx.sampleRate;
+      const len = Math.floor(sr * 0.55);
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(950, now);
+      bp.frequency.exponentialRampToValueAtTime(160, now + 0.45);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.8, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(sfxOut);
+      src.start(now);
+      return;
+    }
+
+    if (sfxId === 'taverna_brinde') {
+      // Canecas/taças brindando (sinos cristalinos)
+      [1180, 1760, 2340].forEach((f, idx) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + idx * 0.03);
+        g.gain.setValueAtTime(0.18, now + idx * 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+        osc.connect(g);
+        g.connect(sfxOut);
+        osc.start(now + idx * 0.03);
+        osc.stop(now + 0.7);
+      });
+      return;
+    }
+
+    if (sfxId === 'porta_rangendo') {
+      // Dobradiça de madeira rangendo
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.linearRampToValueAtTime(265, now + 0.35);
+      osc.frequency.linearRampToValueAtTime(175, now + 0.72);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420, now);
+      bp.Q.setValueAtTime(6, now);
+      g.gain.setValueAtTime(0.01, now);
+      g.gain.linearRampToValueAtTime(0.22, now + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(sfxOut);
+      osc.start(now);
+      osc.stop(now + 0.8);
+      return;
+    }
+
+    if (sfxId === 'grilo') {
+      // Cri-cri noturno (3 pulsos agudos)
+      [0, 0.12, 0.24].forEach((offset) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(4200, now + offset);
+        g.gain.setValueAtTime(0.09, now + offset);
+        g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.08);
+        osc.connect(g);
+        g.connect(sfxOut);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.09);
+      });
+      return;
+    }
+
+    // trombeta_real
+    [293.66, 440, 587.33].forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.15;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1400, t);
+      g.gain.setValueAtTime(0.01, t);
+      g.gain.linearRampToValueAtTime(0.2, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (idx === 2 ? 0.55 : 0.18));
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(sfxOut);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    });
   }
 
   // =========================================================================

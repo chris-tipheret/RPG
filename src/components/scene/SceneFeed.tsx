@@ -45,7 +45,11 @@ interface SceneFeedProps {
   onDeleteEntry?: (entryId: string) => Promise<void>;
   onSelectMentionRef?: (ref: SceneMentionRef) => void;
   onRevealBlindRoll?: (entryId: string) => Promise<void>;
+  onToggleReaction?: (entryId: string, emoji: string) => void;
+  currentActorName?: string;
 }
+
+const SCENE_REACTION_EMOJIS = ['🔥', '😂', '💀', '😱', '⚔️', '🕵️', '👑'] as const;
 
 export const SceneFeed: React.FC<SceneFeedProps> = ({
   entries,
@@ -61,6 +65,8 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
   onDeleteEntry,
   onSelectMentionRef,
   onRevealBlindRoll,
+  onToggleReaction,
+  currentActorName,
 }) => {
   const [isNarrativeExpanded, setIsNarrativeExpanded] = useState(true);
   const [openMenuEntryId, setOpenMenuEntryId] = useState<string | null>(null);
@@ -554,6 +560,39 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
                   onRevealBlindRoll ? () => onRevealBlindRoll(entry.id) : undefined
                 }
               />
+            )}
+
+            {/* Barra de Reações Rápidas (Camada Social) */}
+            {onToggleReaction && entry.type !== 'system_event' && (
+              <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-obsidian-800/70">
+                {SCENE_REACTION_EMOJIS.map((emoji) => {
+                  const users = entry.reactions?.[emoji] || [];
+                  const count = users.length;
+                  const iReacted = Boolean(
+                    currentActorName && users.includes(currentActorName)
+                  );
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => onToggleReaction(entry.id, emoji)}
+                      title={count > 0 ? users.join(', ') : `Reagir com ${emoji}`}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] border transition-all ${
+                        iReacted
+                          ? 'bg-gold-500/20 border-gold-500/60 text-gold-200'
+                          : count > 0
+                          ? 'bg-obsidian-850 border-obsidian-650 text-parchment-200 hover:border-gold-500/40'
+                          : 'bg-transparent border-transparent hover:bg-obsidian-850 hover:border-obsidian-700 text-parchment-300/60 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <span>{emoji}</span>
+                      {count > 0 && (
+                        <span className="font-mono text-[10px] font-bold">{count}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </article>
         );

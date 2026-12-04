@@ -8,6 +8,6 @@
 3. **Onda #3 (Dados 3d6 Ultranaturais + Som Procedural + Rolagem Cega):** Concluída — `DiceTray3d6` CSS/SVG 60fps, quique sequencial 1→2→3, SFX orgânico madeira/osso, redação real de Blind Rolls e revelação pelo GM.
 4. **Onda #4 (Menu Completo de Configurações da Campanha & Co-Mestres):** Concluída — `CampaignSettingsModal` (3 abas: Geral & Regras, Qualidades/Defeitos/Itens customizados, Narradores & Co-Mestres), propagação para `CharacterWizard`, `LiveSheetPanel` e `TurnComposer`, RLS e repositórios.
 5. **Onda #5 (Oráculo de Anansi — Chat Co-Criador IA + Ações em 1 Clique):** Concluída — `OracleChatPanel` no Escudo GM ciente de época/elenco/pistas/teia, `/api/ai-assistant` (`oracle_chat` com fallback multi-época), e botões de 1 clique (Salvar NPC, Criar Fio na Teia, Adicionar Qualidade, Enviar ao Rascunho).
-6. **Onda #6 (Camada Social — Reações Emoji, Soundboard SFX, Fala/Ação & Quem Já Agiu):** Em andamento.
-7. **Onda #7 (Vozes PT-BR por Personagem/NPC + Google Cloud TTS + Modo "Ouvir Cena"):** Pendente.
+6. **Onda #6 (Camada Social — Reações Emoji, Soundboard SFX, Fala/Ação & Quem Já Agiu):** Concluída — Reações Emoji rápidas persistidas no feed (`toggleSceneEntryReaction`), `SoundboardBar` (7 efeitos Web Audio + barra "Quem já agiu" com lembrete WhatsApp) e atalhos Fala/Ação/Pensamento no `TurnComposer`.
+7. **Onda #7 (Vozes PT-BR por Personagem/NPC + Google Cloud TTS + Modo "Ouvir Cena"):** Em andamento.
 8. **Onda #8 (Auditoria Singleton Áudio, Migration Consolidada `fase5_anansi.sql` & QA Mobile):** Pendente.

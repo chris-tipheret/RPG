@@ -59,6 +59,7 @@ export interface IChronicleRepository {
   createSceneEntry(entry: Omit<SceneEntry, 'id' | 'createdAt'>): Promise<SceneEntry>;
   updateSceneEntry(id: string, updates: Partial<SceneEntry>): Promise<SceneEntry>;
   deleteSceneEntry(id: string): Promise<void>;
+  toggleSceneEntryReaction?(entryId: string, emoji: string, actorName: string): Promise<void>;
 
   // Mural de Pistas e Bolso
   getClues(campaignId: string): Promise<Clue[]>;

@@ -125,4 +125,9 @@ BEGIN
   END IF;
 END $$;
 
+-- === ONDA #6: Reações Emoji no Feed da Cena ===
+
+ALTER TABLE public.scene_entries
+  ADD COLUMN IF NOT EXISTS reactions JSONB DEFAULT '{}'::jsonb;
+
 COMMIT;
