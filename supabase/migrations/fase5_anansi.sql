@@ -79,4 +79,50 @@ ALTER TABLE public.board_connections
 ALTER TABLE public.scene_entries
   ADD COLUMN IF NOT EXISTS linked_refs JSONB DEFAULT '[]'::jsonb;
 
+-- === ONDA #4: Configurações da Campanha & Co-Mestres ===
+
+ALTER TABLE public.campaigns
+  ADD COLUMN IF NOT EXISTS settings JSONB DEFAULT '{}'::jsonb;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'campaigns'
+      AND policyname = 'campaigns_update_gm_or_cogm_fase5'
+  ) THEN
+    CREATE POLICY "campaigns_update_gm_or_cogm_fase5" ON public.campaigns
+      FOR UPDATE TO authenticated
+      USING (public.is_campaign_gm(id))
+      WITH CHECK (public.is_campaign_gm(id));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'campaign_members'
+      AND policyname = 'campaign_members_select_member_fase5'
+  ) THEN
+    CREATE POLICY "campaign_members_select_member_fase5" ON public.campaign_members
+      FOR SELECT TO authenticated
+      USING (public.is_campaign_member(campaign_id));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'campaign_members'
+      AND policyname = 'campaign_members_update_gm_fase5'
+  ) THEN
+    CREATE POLICY "campaign_members_update_gm_fase5" ON public.campaign_members
+      FOR UPDATE TO authenticated
+      USING (public.is_campaign_gm(campaign_id))
+      WITH CHECK (public.is_campaign_gm(campaign_id));
+  END IF;
+END $$;
+
 COMMIT;

@@ -43,6 +43,7 @@ import { LiveSheetPanel } from '@/components/character/LiveSheetPanel';
 import { CodexGrid } from '@/components/codex/CodexGrid';
 import { TavernChat } from '@/components/offgame/TavernChat';
 import { GMPanelDrawer } from '@/components/gm/GMPanelDrawer';
+import { CampaignSettingsModal } from '@/components/gm/CampaignSettingsModal';
 import { CreateClueModal } from '@/components/gm/CreateClueModal';
 import { RollRequestModal } from '@/components/gm/RollRequestModal';
 import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
@@ -79,6 +80,7 @@ export default function ChronicleRoomPage() {
   const [highlightedWebNodeId, setHighlightedWebNodeId] = useState<string | null>(null);
   const [sceneComposerMode, setSceneComposerMode] = useState<'action' | 'quick_roll'>('action');
   const [showGMPanel, setShowGMPanel] = useState(false);
+  const [showCampaignSettings, setShowCampaignSettings] = useState(false);
   const [showDiceModal, setShowDiceModal] = useState(false);
   const [dicePrefill, setDicePrefill] = useState<DiceRollPrefill | null>(null);
   const [showRollRequestModal, setShowRollRequestModal] = useState(false);
@@ -1048,6 +1050,7 @@ export default function ChronicleRoomPage() {
         campaign={campaign}
         activeChapterTitle={chapter ? `Cap. ${chapter.number}: ${chapter.title}` : undefined}
         isGM={activeSession.role === 'gm'}
+        onOpenCoverSettings={() => setShowCampaignSettings(true)}
       />
 
       {/* Relógio do Mundo com Alertas e Pausa */}
@@ -1237,6 +1240,7 @@ export default function ChronicleRoomPage() {
                     availableCharacters={characters}
                     clues={clues}
                     npcs={npcs}
+                    campaignSettings={campaign.settings}
                     onSendTurn={handleSendTurn}
                     onSendActionWithRoll={handleSendActionWithRoll}
                     onOpenRollRequest={() => setShowRollRequestModal(true)}
@@ -1292,6 +1296,7 @@ export default function ChronicleRoomPage() {
                   currentUserId={activeSession.playerId}
                   onUpdateCharacter={handleUpdateCharacter}
                   onEmitSystemLog={handleEmitSystemLog}
+                  campaignSettings={campaign.settings}
                 />
               </aside>
             </div>
@@ -1517,6 +1522,7 @@ export default function ChronicleRoomPage() {
               currentUserId={activeSession.playerId}
               onUpdateCharacter={handleUpdateCharacter}
               onEmitSystemLog={handleEmitSystemLog}
+              campaignSettings={campaign.settings}
               compact
             />
           </div>
@@ -1576,6 +1582,7 @@ export default function ChronicleRoomPage() {
         isOpen={showCharacterWizard}
         onClose={() => setShowCharacterWizard(false)}
         campaignId={campaignId}
+        campaignSettings={campaign.settings}
         onCharacterCreated={async (newChar) => {
           let payload = newChar;
           if (isSupabaseConfigured()) {
@@ -1615,10 +1622,44 @@ export default function ChronicleRoomPage() {
         onCreateClue={handleCreateClue}
       />
 
+      {/* Configurações Completas da Campanha & Co-Mestres */}
+      <CampaignSettingsModal
+        isOpen={showCampaignSettings}
+        onClose={() => setShowCampaignSettings(false)}
+        campaign={campaign}
+        currentUserId={activeSession.playerId}
+        onSaveCampaign={async (updates) => {
+          const updated = await repo.updateCampaign(campaign.id, updates);
+          setCampaign(updated);
+          showToast('Configurações da campanha salvas!');
+        }}
+        onLoadMembers={
+          repo.getCampaignMembers ? () => repo.getCampaignMembers!(campaign.id) : undefined
+        }
+        onUpdateMemberRole={
+          repo.updateCampaignMemberRole
+            ? (userId, role) => repo.updateCampaignMemberRole!(campaign.id, userId, role)
+            : undefined
+        }
+        onTransferLeadGm={
+          repo.transferLeadGm
+            ? async (userId) => {
+                await repo.transferLeadGm!(campaign.id, userId);
+                setCampaign((prev) => (prev ? { ...prev, gmUserId: userId } : prev));
+                showToast('Mestre Principal transferido com sucesso.');
+              }
+            : undefined
+        }
+      />
+
       {/* Painel do Mestre & Coxia com IA */}
       <GMPanelDrawer
         isOpen={showGMPanel}
         onClose={() => setShowGMPanel(false)}
+        onOpenCampaignSettings={() => {
+          setShowGMPanel(false);
+          setShowCampaignSettings(true);
+        }}
         chapter={chapter}
         subScenes={subScenes}
         characters={characters}

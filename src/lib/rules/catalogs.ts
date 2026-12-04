@@ -1,6 +1,7 @@
 import {
   AbilityId,
   Character,
+  CustomRuleItem,
   FlawId,
   QualityId,
   SkillCategory,
@@ -258,12 +259,90 @@ export function getSkillMeta(id: SkillId): SkillMeta {
   return SKILLS_CATALOG.find((s) => s.id === id) || SKILLS_CATALOG[0];
 }
 
-export function getQualityMeta(id: QualityId): QualityMeta {
-  return QUALITIES_CATALOG.find((q) => q.id === id) || QUALITIES_CATALOG[0];
+export function getMergedQualities(customQualities?: CustomRuleItem[]): QualityMeta[] {
+  if (!customQualities || customQualities.length === 0) {
+    return QUALITIES_CATALOG;
+  }
+  const existingIds = new Set(QUALITIES_CATALOG.map((q) => q.id));
+  const extras: QualityMeta[] = customQualities
+    .filter((item) => item.id && item.name && !existingIds.has(item.id))
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      shortDesc: item.shortDesc,
+      oncePerChapter: item.oncePerChapter,
+      requiresSpecialization: item.requiresSpecialization,
+      specializationPlaceholder:
+        item.specializationPlaceholder || 'Especifique o foco desta qualidade',
+    }));
+  return [...QUALITIES_CATALOG, ...extras];
 }
 
-export function getFlawMeta(id: FlawId): FlawMeta {
-  return FLAWS_CATALOG.find((f) => f.id === id) || FLAWS_CATALOG[0];
+export function getMergedFlaws(customFlaws?: CustomRuleItem[]): FlawMeta[] {
+  if (!customFlaws || customFlaws.length === 0) {
+    return FLAWS_CATALOG;
+  }
+  const existingIds = new Set(FLAWS_CATALOG.map((f) => f.id));
+  const extras: FlawMeta[] = customFlaws
+    .filter((item) => item.id && item.name && !existingIds.has(item.id))
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      shortDesc: item.shortDesc,
+      detailPlaceholder:
+        item.detailPlaceholder || 'Descreva como este defeito se manifesta em cena',
+    }));
+  return [...FLAWS_CATALOG, ...extras];
+}
+
+export function getQualityMeta(
+  id: QualityId,
+  customQualities?: CustomRuleItem[]
+): QualityMeta {
+  const base = QUALITIES_CATALOG.find((q) => q.id === id);
+  if (base) return base;
+  const custom = customQualities?.find((q) => q.id === id);
+  if (custom) {
+    return {
+      id: custom.id,
+      name: custom.name,
+      shortDesc: custom.shortDesc,
+      oncePerChapter: custom.oncePerChapter,
+      requiresSpecialization: custom.requiresSpecialization,
+      specializationPlaceholder: custom.specializationPlaceholder,
+    };
+  }
+  if (!id) return QUALITIES_CATALOG[0];
+  return {
+    id,
+    name: String(id),
+    shortDesc: 'Qualidade personalizada da crônica.',
+  };
+}
+
+export function getFlawMeta(
+  id: FlawId,
+  customFlaws?: CustomRuleItem[]
+): FlawMeta {
+  const base = FLAWS_CATALOG.find((f) => f.id === id);
+  if (base) return base;
+  const custom = customFlaws?.find((f) => f.id === id);
+  if (custom) {
+    return {
+      id: custom.id,
+      name: custom.name,
+      shortDesc: custom.shortDesc,
+      detailPlaceholder:
+        custom.detailPlaceholder || 'Descreva como este defeito se manifesta em cena',
+    };
+  }
+  if (!id) return FLAWS_CATALOG[0];
+  return {
+    id,
+    name: String(id),
+    shortDesc: 'Defeito personalizado da crônica.',
+    detailPlaceholder: 'Descreva como este defeito se manifesta em cena',
+  };
 }
 
 export function getSignatureSkill(character?: Character): { id: SkillId; name: string; level: number } | null {

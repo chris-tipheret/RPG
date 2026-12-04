@@ -5,6 +5,7 @@ import {
   AbilityId,
   ActiveUserSession,
   CampaignNpc,
+  CampaignSettings,
   Character,
   Clue,
   DiceRoll3d6,
@@ -45,6 +46,7 @@ const MIN_ACTION_CHARS = 5;
 
 interface TurnComposerProps {
   campaignId?: string;
+  campaignSettings?: CampaignSettings;
   activeSession: ActiveUserSession;
   activeCharacter?: Character;
   availableCharacters: Character[];
@@ -73,6 +75,7 @@ interface TurnComposerProps {
 
 export const TurnComposer: React.FC<TurnComposerProps> = ({
   campaignId,
+  campaignSettings,
   activeSession,
   activeCharacter,
   availableCharacters,
@@ -105,9 +108,14 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
   const [spendBreath, setSpendBreath] = useState(false);
   const [isBlindActionRoll, setIsBlindActionRoll] = useState(false);
 
+  const minActionChars = Math.max(1, campaignSettings?.minActionChars ?? MIN_ACTION_CHARS);
+  const canUseBlindRoll =
+    activeSession.role === 'gm' || Boolean(campaignSettings?.allowPlayerBlindRolls);
+  const breathLabel = campaignSettings?.breathLabel?.trim() || 'Fôlego';
+
   const trimmedText = text.trim();
-  const charsMissing = Math.max(0, MIN_ACTION_CHARS - trimmedText.length);
-  const canRollAction = trimmedText.length >= MIN_ACTION_CHARS;
+  const charsMissing = Math.max(0, minActionChars - trimmedText.length);
+  const canRollAction = trimmedText.length >= minActionChars;
 
   const breathAvailable = activeCharacter?.breathCurrent ?? 0;
   const abilityBonus = activeCharacter?.abilities?.[selectedAbility] ?? 0;
@@ -223,6 +231,10 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
       });
 
       roll.rollMode = 'integrated';
+      if (isBlindActionRoll && canUseBlindRoll) {
+        roll.isBlind = true;
+        roll.isRevealed = false;
+      }
       if (isBlindActionRoll) {
         roll.isBlind = true;
         roll.isRevealed = false;
@@ -273,7 +285,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             canRollAction ? 'text-emerald-400' : 'text-parchment-300/60'
           }`}
         >
-          {trimmedText.length}/{MIN_ACTION_CHARS}+ caracteres
+          {trimmedText.length}/{minActionChars}+ caracteres
         </span>
       </div>
 
@@ -639,12 +651,12 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
                 }`}
                 title={
                   breathAvailable < 1
-                    ? 'Sem Fôlego disponível no capítulo'
-                    : 'Gastar 1 ponto de Fôlego para ganhar +1 na rolagem'
+                    ? `Sem ${breathLabel} disponível no capítulo`
+                    : `Gastar 1 ponto de ${breathLabel} para ganhar +1 na rolagem`
                 }
               >
                 <Flame className="w-3 h-3" />
-                <span>Gastar Fôlego +1 ({breathAvailable}/{activeCharacter.breathMax ?? 3})</span>
+                <span>Gastar {breathLabel} +1 ({breathAvailable}/{activeCharacter.breathMax ?? 3})</span>
               </button>
 
               {conditionPenalty < 0 && (
@@ -656,19 +668,21 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             </>
           )}
 
-          <button
-            type="button"
-            onClick={() => setIsBlindActionRoll((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors ${
-              isBlindActionRoll
-                ? 'bg-amber-950/70 border-amber-500/70 text-amber-200 font-bold'
-                : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
-            }`}
-            title="Oculta os dados e o total dos jogadores até o Mestre revelar"
-          >
-            <EyeOff className="w-3 h-3 text-amber-300" />
-            <span>Rolagem Cega</span>
-          </button>
+          {canUseBlindRoll && (
+            <button
+              type="button"
+              onClick={() => setIsBlindActionRoll((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-serif flex items-center gap-1 transition-colors ${
+                isBlindActionRoll
+                  ? 'bg-amber-950/70 border-amber-500/70 text-amber-200 font-bold'
+                  : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+              }`}
+              title="Oculta os dados e o total dos jogadores até o Mestre revelar"
+            >
+              <EyeOff className="w-3 h-3 text-amber-300" />
+              <span>Rolagem Cega</span>
+            </button>
+          )}
         </div>
 
         {/* Trava visual explícita quando não há descrição suficiente */}
@@ -791,7 +805,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
             className="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 sm:py-2 bg-gradient-to-r from-gold-600 via-gold-500 to-gold-600 hover:from-gold-500 hover:to-gold-400 text-obsidian-950 font-serif font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-gold-glow disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
             title={
               !canRollAction
-                ? 'Descreva sua ação acima (mín. 5 caracteres) para liberar a rolagem'
+                ? `Descreva sua ação acima (mín. ${minActionChars} caracteres) para liberar a rolagem`
                 : 'Executar 3d6 e publicar a ação com o resultado direto no Feed Central'
             }
           >

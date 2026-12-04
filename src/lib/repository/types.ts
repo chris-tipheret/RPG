@@ -10,6 +10,8 @@ import {
   CodexEntry,
   OffGameMessage,
   CampaignNpc,
+  CampaignMemberInfo,
+  RoleType,
 } from '@/types/game';
 
 export interface ChronicleSnapshot {
@@ -90,6 +92,15 @@ export interface IChronicleRepository {
   updateNpc(id: string, updates: Partial<CampaignNpc>): Promise<CampaignNpc>;
   getGmNotes(campaignId: string): Promise<string>;
   saveGmNotes(campaignId: string, notes: string): Promise<void>;
+
+  // Membros e Co-Mestres
+  getCampaignMembers?(campaignId: string): Promise<CampaignMemberInfo[]>;
+  updateCampaignMemberRole?(
+    campaignId: string,
+    userId: string,
+    role: RoleType
+  ): Promise<void>;
+  transferLeadGm?(campaignId: string, newLeadUserId: string): Promise<void>;
 
   // Utilitário de demonstração
   resetDemoData(): Promise<void>;

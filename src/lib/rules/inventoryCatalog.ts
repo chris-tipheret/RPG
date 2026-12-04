@@ -1,4 +1,4 @@
-import { InventoryCategory } from '@/types/game';
+import { CustomInventoryPreset, InventoryCategory } from '@/types/game';
 
 export const INVENTORY_CATEGORY_META: Record<
   InventoryCategory,
@@ -60,3 +60,25 @@ export const HISTORICAL_1808_ITEM_PRESETS: HistoricalItemPreset[] = [
     note: 'Frasco fechado com tinta ferrogálica',
   },
 ];
+
+export function getMergedInventoryPresets(
+  customPresets?: CustomInventoryPreset[]
+): HistoricalItemPreset[] {
+  if (!customPresets || customPresets.length === 0) {
+    return HISTORICAL_1808_ITEM_PRESETS;
+  }
+  const existingNames = new Set(
+    HISTORICAL_1808_ITEM_PRESETS.map((item) => item.name.trim().toLowerCase())
+  );
+  const extras: HistoricalItemPreset[] = customPresets
+    .filter(
+      (item) =>
+        item.name?.trim() && !existingNames.has(item.name.trim().toLowerCase())
+    )
+    .map((item) => ({
+      name: item.name.trim(),
+      category: item.category,
+      note: item.note || '',
+    }));
+  return [...HISTORICAL_1808_ITEM_PRESETS, ...extras];
+}

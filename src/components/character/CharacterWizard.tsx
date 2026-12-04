@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { PortraitSelector } from './PortraitSelector';
 import {
   AbilityId,
+  CampaignSettings,
   Character,
   CharacterFlawEntry,
   CharacterQualityEntry,
@@ -14,11 +15,11 @@ import {
 import {
   ABILITIES_CATALOG,
   ABILITY_VALUES,
-  FLAWS_CATALOG,
-  QUALITIES_CATALOG,
   SKILLS_CATALOG,
   getAbilityMeta,
   getFlawMeta,
+  getMergedFlaws,
+  getMergedQualities,
   getQualityMeta,
   getSkillMeta,
 } from '@/lib/rules/catalogs';
@@ -36,6 +37,7 @@ interface CharacterWizardProps {
   isOpen: boolean;
   onClose: () => void;
   campaignId: string;
+  campaignSettings?: CampaignSettings;
   onCharacterCreated: (newChar: Omit<Character, 'id'>) => Promise<void>;
 }
 
@@ -58,8 +60,12 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   isOpen,
   onClose,
   campaignId,
+  campaignSettings,
   onCharacterCreated,
 }) => {
+  const mergedQualities = getMergedQualities(campaignSettings?.customQualities);
+  const mergedFlaws = getMergedFlaws(campaignSettings?.customFlaws);
+  const breathLabel = campaignSettings?.breathLabel?.trim() || 'Fôlego';
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
   // Passo 1: Identidade Histórica
@@ -128,7 +134,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
 
   const missingFlawNames = selectedFlaws
     .filter((f) => !f.detail.trim())
-    .map((f) => getFlawMeta(f.id).name)
+    .map((f) => getFlawMeta(f.id, campaignSettings?.customFlaws).name)
     .join(', ');
 
   const stepValidationMessage: string | null = (() => {
@@ -579,7 +585,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                   Qualidades (máx. 3)
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {QUALITIES_CATALOG.map((q) => {
+                  {mergedQualities.map((q) => {
                     const entry = selectedQualities.find((sq) => sq.id === q.id);
                     const isSelected = Boolean(entry);
                     return (
@@ -645,7 +651,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                   Defeitos (1 ou 2)
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {FLAWS_CATALOG.map((f) => {
+                  {mergedFlaws.map((f) => {
                     const entry = selectedFlaws.find((sf) => sf.id === f.id);
                     const isSelected = Boolean(entry);
                     return (
@@ -756,20 +762,23 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
                   <p className="text-parchment-200">
                     <strong>Qualidades:</strong>{' '}
                     {selectedQualities
-                      .map((q) =>
-                        q.specialization
-                          ? `${getQualityMeta(q.id).name} (${q.specialization})`
-                          : getQualityMeta(q.id).name
-                      )
+                      .map((q) => {
+                        const meta = getQualityMeta(q.id, campaignSettings?.customQualities);
+                        return q.specialization
+                          ? `${meta.name} (${q.specialization})`
+                          : meta.name;
+                      })
                       .join(', ')}
                   </p>
                   <p className="text-red-200">
                     <strong>Defeitos:</strong>{' '}
                     {selectedFlaws
-                      .map((f) => `${getFlawMeta(f.id).name}: ${f.detail}`)
+                      .map((f) => `${getFlawMeta(f.id, campaignSettings?.customFlaws).name}: ${f.detail}`)
                       .join(' • ')}
                   </p>
-                  <p className="text-gold-400 font-mono">Fôlego Inicial: 3 / 3</p>
+                  <p className="text-gold-400 font-mono">
+                    {breathLabel} Inicial: 3 / 3
+                  </p>
                 </div>
               </div>
             </div>

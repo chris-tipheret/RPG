@@ -48,6 +48,7 @@ import {
   Copy,
   Wand2,
   FileDown,
+  Settings,
 } from 'lucide-react';
 
 interface GMPanelDrawerProps {
@@ -82,6 +83,7 @@ interface GMPanelDrawerProps {
   onIntroduceNpc: (npc: CampaignNpc) => Promise<void>;
   initialGmNotes: string;
   onSaveGmNotes: (notes: string) => Promise<void>;
+  onOpenCampaignSettings?: () => void;
 }
 
 export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
@@ -107,6 +109,7 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
   onIntroduceNpc,
   initialGmNotes,
   onSaveGmNotes,
+  onOpenCampaignSettings,
 }) => {
   const [activeTab, setActiveTab] = useState<
     'control' | 'npcs' | 'notes' | 'historian' | 'handout_factory'
@@ -449,6 +452,22 @@ export const GMPanelDrawer: React.FC<GMPanelDrawerProps> = ({
           {/* ABA 1: CONTROLE DE CENA */}
           {activeTab === 'control' && (
             <div className="space-y-4 text-xs">
+              {onOpenCampaignSettings && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCampaignSettings()}
+                  className="w-full p-3 rounded-xl bg-gradient-to-r from-gold-500/15 via-obsidian-850 to-gold-500/10 hover:from-gold-500/25 hover:to-gold-500/20 border border-gold-500/50 text-gold-200 flex items-center justify-between gap-2 transition-all shadow-sm"
+                >
+                  <span className="flex items-center gap-2 min-w-0 font-serif font-bold text-xs sm:text-sm">
+                    <Settings className="w-4 h-4 text-gold-400 shrink-0" />
+                    <span className="truncate">Configurações da Campanha &amp; Co-Mestres</span>
+                  </span>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-gold-300 bg-obsidian-900/80 border border-gold-500/30 px-2 py-0.5 rounded shrink-0">
+                    Abrir
+                  </span>
+                </button>
+              )}
+
               {/* Título do Capítulo */}
               <div className="bg-obsidian-850 border border-obsidian-750 p-3.5 rounded-xl space-y-2">
                 <label className="block font-serif font-bold text-parchment-100">

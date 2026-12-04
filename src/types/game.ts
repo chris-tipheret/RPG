@@ -67,7 +67,8 @@ export type QualityId =
   | 'rosto_comum'
   | 'oficina_portatil'
   | 'sangue_frio'
-  | 'lingua_solta';
+  | 'lingua_solta'
+  | (string & {});
 
 export type FlawId =
   | 'marcado_poder'
@@ -75,7 +76,8 @@ export type FlawId =
   | 'curiosidade_obsessiva'
   | 'voto_tabu'
   | 'divida_honra'
-  | 'marca_corpo';
+  | 'marca_corpo'
+  | (string & {});
 
 export interface CharacterCondition {
   id: string;
@@ -149,12 +151,47 @@ export type HistoricalEraPresetId =
   | 'cangaco_republica_velha'
   | 'epoca_livre';
 
+export interface CustomRuleItem {
+  id: string;
+  name: string;
+  shortDesc: string;
+  oncePerChapter?: boolean;
+  requiresSpecialization?: boolean;
+  specializationPlaceholder?: string;
+  detailPlaceholder?: string;
+}
+
+export interface CustomInventoryPreset {
+  name: string;
+  category: InventoryCategory;
+  note: string;
+}
+
+export interface CampaignSettings {
+  breathLabel?: string;
+  minActionChars?: number;
+  defaultClockHours?: 24 | 48;
+  allowPlayerBlindRolls?: boolean;
+  customQualities?: CustomRuleItem[];
+  customFlaws?: CustomRuleItem[];
+  customInventoryPresets?: CustomInventoryPreset[];
+}
+
+export interface CampaignMemberInfo {
+  userId: string;
+  role: RoleType;
+  displayName: string;
+  isLeadGm: boolean;
+}
+
 export interface Campaign {
   id: string;
   title: string;
   historicalPeriod: string;
   eraPresetId?: HistoricalEraPresetId;
   coverImageUrl?: string;
+  gmUserId?: string;
+  settings?: CampaignSettings;
   inviteCode: string; // 6 uppercase alphanumeric
   currentChapterId: string;
   createdAt: string;

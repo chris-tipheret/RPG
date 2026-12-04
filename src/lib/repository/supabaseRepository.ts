@@ -11,6 +11,8 @@ import {
   CodexEntry,
   OffGameMessage,
   CampaignNpc,
+  CampaignMemberInfo,
+  RoleType,
 } from '@/types/game';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
@@ -45,6 +47,8 @@ function mapCampaign(row: any): Campaign {
     historicalPeriod: row.historical_period,
     eraPresetId: row.era_preset_id || undefined,
     coverImageUrl: row.cover_image_url || undefined,
+    gmUserId: row.gm_user_id || undefined,
+    settings: row.settings || undefined,
     inviteCode: row.invite_code,
     currentChapterId: row.current_chapter_id || '',
     createdAt: row.created_at,
@@ -358,6 +362,7 @@ export class SupabaseRepository implements IChronicleRepository {
       ...basePayload,
       cover_image_url: campaign.coverImageUrl || null,
       era_preset_id: campaign.eraPresetId || null,
+      settings: campaign.settings || {},
     };
 
     let usedFallback = false;
@@ -369,7 +374,7 @@ export class SupabaseRepository implements IChronicleRepository {
 
     if (
       error &&
-      isMissingColumnError(error, ['cover_image_url', 'era_preset_id'])
+      isMissingColumnError(error, ['cover_image_url', 'era_preset_id', 'settings'])
     ) {
       usedFallback = true;
       const retry = await this.db
@@ -434,6 +439,10 @@ export class SupabaseRepository implements IChronicleRepository {
       payload.cover_image_url = updates.coverImageUrl || null;
     if (updates.eraPresetId !== undefined)
       payload.era_preset_id = updates.eraPresetId || null;
+    if (updates.settings !== undefined)
+      payload.settings = updates.settings;
+    if (updates.gmUserId !== undefined)
+      payload.gm_user_id = updates.gmUserId;
 
     let usedFallback = false;
     let { data, error } = await this.db
@@ -445,12 +454,13 @@ export class SupabaseRepository implements IChronicleRepository {
 
     if (
       error &&
-      isMissingColumnError(error, ['cover_image_url', 'era_preset_id'])
+      isMissingColumnError(error, ['cover_image_url', 'era_preset_id', 'settings'])
     ) {
       usedFallback = true;
       const fallbackPayload = { ...payload };
       delete fallbackPayload.cover_image_url;
       delete fallbackPayload.era_preset_id;
+      delete fallbackPayload.settings;
 
       if (Object.keys(fallbackPayload).length > 0) {
         const retry = await this.db
@@ -1572,6 +1582,83 @@ export class SupabaseRepository implements IChronicleRepository {
       role: data.role as 'gm' | 'player',
       playerName: data.player_name,
     };
+  }
+
+  async getCampaignMembers(campaignId: string): Promise<CampaignMemberInfo[]> {
+    const [{ data: campRow }, { data: membersRows, error }, { data: charRows }] =
+      await Promise.all([
+        this.db.from('campaigns').select('gm_user_id').eq('id', campaignId).maybeSingle(),
+        this.db
+          .from('campaign_members')
+          .select('user_id, role, player_name')
+          .eq('campaign_id', campaignId),
+        this.db
+          .from('characters_safe')
+          .select('player_id, name')
+          .eq('campaign_id', campaignId),
+      ]);
+
+    if (error) throw new Error(error.message);
+
+    const charNameByUser = new Map<string, string>();
+    for (const c of charRows || []) {
+      if (c.player_id && c.name && !charNameByUser.has(c.player_id)) {
+        charNameByUser.set(c.player_id, c.name);
+      }
+    }
+
+    const leadGmId = campRow?.gm_user_id || '';
+    const map = new Map<string, CampaignMemberInfo>();
+    for (const m of membersRows || []) {
+      const charLabel = charNameByUser.get(m.user_id);
+      const displayName = charLabel
+        ? `${m.player_name || 'Jogador'} (${charLabel})`
+        : m.player_name || 'Viajante';
+      map.set(m.user_id, {
+        userId: m.user_id,
+        role: m.user_id === leadGmId ? 'gm' : (m.role as RoleType),
+        displayName,
+        isLeadGm: m.user_id === leadGmId,
+      });
+    }
+
+    if (leadGmId && !map.has(leadGmId)) {
+      map.set(leadGmId, {
+        userId: leadGmId,
+        role: 'gm',
+        displayName: 'Mestre Principal',
+        isLeadGm: true,
+      });
+    }
+
+    return Array.from(map.values());
+  }
+
+  async updateCampaignMemberRole(
+    campaignId: string,
+    userId: string,
+    role: RoleType
+  ): Promise<void> {
+    const { error } = await this.db
+      .from('campaign_members')
+      .update({ role })
+      .eq('campaign_id', campaignId)
+      .eq('user_id', userId);
+    if (error) throw new Error(error.message);
+  }
+
+  async transferLeadGm(campaignId: string, newLeadUserId: string): Promise<void> {
+    const { error: campErr } = await this.db
+      .from('campaigns')
+      .update({ gm_user_id: newLeadUserId })
+      .eq('id', campaignId);
+    if (campErr) throw new Error(campErr.message);
+
+    await this.db
+      .from('campaign_members')
+      .update({ role: 'gm' })
+      .eq('campaign_id', campaignId)
+      .eq('user_id', newLeadUserId);
   }
 
   subscribeToChronicle(

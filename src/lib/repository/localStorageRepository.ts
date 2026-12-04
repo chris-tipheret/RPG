@@ -10,6 +10,8 @@ import {
   CodexEntry,
   OffGameMessage,
   CampaignNpc,
+  CampaignMemberInfo,
+  RoleType,
 } from '@/types/game';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
 import { createInitialSeedData } from './seedData';
@@ -617,6 +619,39 @@ export class LocalStorageRepository implements IChronicleRepository {
     if (!store.gmNotes) store.gmNotes = {};
     store.gmNotes[campaignId] = notes;
     this.saveStore(store);
+  }
+
+  async getCampaignMembers(campaignId: string): Promise<CampaignMemberInfo[]> {
+    const store = this.getStore();
+    const camp = store.campaigns[campaignId];
+    const chars = Object.values(store.characters).filter((c) => c.campaignId === campaignId);
+    const members: CampaignMemberInfo[] = [
+      {
+        userId: camp?.gmUserId || 'gm-user-id',
+        role: 'gm',
+        displayName: 'Mestre (Narrador)',
+        isLeadGm: true,
+      },
+    ];
+    for (const c of chars) {
+      if (!members.some((m) => m.userId === c.playerId)) {
+        members.push({
+          userId: c.playerId,
+          role: 'player',
+          displayName: `${c.playerName} (${c.name})`,
+          isLeadGm: false,
+        });
+      }
+    }
+    return members;
+  }
+
+  async updateCampaignMemberRole(): Promise<void> {
+    // No-op em modo demo local
+  }
+
+  async transferLeadGm(campaignId: string, newLeadUserId: string): Promise<void> {
+    await this.updateCampaign(campaignId, { gmUserId: newLeadUserId });
   }
 
   // Resetar Dados Demo

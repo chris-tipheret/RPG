@@ -2,13 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import {
+  CampaignSettings,
   Character,
   CharacterInventoryItem,
   InventoryCategory,
   RoleType,
 } from '@/types/game';
 import {
-  HISTORICAL_1808_ITEM_PRESETS,
+  getMergedInventoryPresets,
   INVENTORY_CATEGORY_META,
 } from '@/lib/rules/inventoryCatalog';
 import {
@@ -28,6 +29,7 @@ interface LiveSheetPanelProps {
   activeCharacter?: Character;
   userRole: RoleType;
   currentUserId: string;
+  campaignSettings?: CampaignSettings;
   onUpdateCharacter: (characterId: string, updates: Partial<Character>) => Promise<void>;
   onEmitSystemLog: (message: string) => Promise<void>;
   compact?: boolean;
@@ -38,10 +40,15 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
   activeCharacter,
   userRole,
   currentUserId,
+  campaignSettings,
   onUpdateCharacter,
   onEmitSystemLog,
   compact = false,
 }) => {
+  const breathLabel = campaignSettings?.breathLabel?.trim() || 'Fôlego';
+  const inventoryPresets = getMergedInventoryPresets(
+    campaignSettings?.customInventoryPresets
+  );
   const [selectedCharId, setSelectedCharId] = useState<string>(
     activeCharacter?.id || characters[0]?.id || ''
   );
@@ -70,7 +77,7 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
           Ficha Viva Indisponível
         </p>
         <p className="text-[11px] text-parchment-300/70">
-          Crie uma ficha na aba &ldquo;Ficha&rdquo; para acompanhar Fôlego, Ferimentos e Inventário em cena.
+          Crie uma ficha na aba &ldquo;Ficha&rdquo; para acompanhar {breathLabel}, Ferimentos e Inventário em cena.
         </p>
       </div>
     );
@@ -241,7 +248,7 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-gold-300 flex items-center gap-1">
               <Flame className="w-3 h-3 text-gold-400" />
-              <span>Fôlego</span>
+              <span className="truncate">{breathLabel}</span>
             </span>
             <span className="font-mono font-bold text-xs text-parchment-100">
               {breathCurrent}/{breathMax}
@@ -254,7 +261,7 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
               disabled={!canEdit || busy || breathCurrent <= 0}
               onClick={() => handleAdjustBreath(breathCurrent - 1)}
               className="w-7 h-7 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-obsidian-650 text-parchment-200 flex items-center justify-center disabled:opacity-35"
-              title="Reduzir Fôlego"
+              title={`Reduzir ${breathLabel}`}
             >
               <Minus className="w-3 h-3" />
             </button>
@@ -273,7 +280,7 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
                       ? 'bg-gold-500 border-gold-300 shadow-gold-glow'
                       : 'bg-obsidian-800 border-obsidian-600'
                   }`}
-                  title={`Ajustar Fôlego para ${i + 1}`}
+                  title={`Ajustar ${breathLabel} para ${i + 1}`}
                 />
               ))}
             </div>
@@ -283,7 +290,7 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
               disabled={!canEdit || busy || breathCurrent >= breathMax}
               onClick={() => handleAdjustBreath(breathCurrent + 1)}
               className="w-7 h-7 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-obsidian-650 text-gold-300 flex items-center justify-center disabled:opacity-35"
-              title="Recuperar Fôlego"
+              title={`Recuperar ${breathLabel}`}
             >
               <Plus className="w-3 h-3" />
             </button>
@@ -378,10 +385,10 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
           <div className="bg-obsidian-950/85 border border-gold-600/40 rounded-xl p-2.5 space-y-2 animate-in fade-in">
             <div className="space-y-1.5">
               <span className="text-[10px] font-serif text-parchment-300/80 block">
-                Sugestões rápidas de 1808 (1 toque):
+                Sugestões rápidas de época (1 toque):
               </span>
               <div className="flex flex-wrap gap-1">
-                {HISTORICAL_1808_ITEM_PRESETS.map((preset) => (
+                {inventoryPresets.map((preset) => (
                   <button
                     key={preset.name}
                     type="button"
