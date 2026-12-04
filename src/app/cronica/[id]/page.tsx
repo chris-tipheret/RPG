@@ -17,6 +17,9 @@ import {
   DiceRoll3d6,
   RollRequestData,
   CampaignNpc,
+  WebNodeType,
+  WebThreadColor,
+  SceneMentionRef,
 } from '@/types/game';
 import { getChronicleRepository, isSupabaseConfigured, SupabaseRepository } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
@@ -73,6 +76,7 @@ export default function ChronicleRoomPage() {
 
   // Navegação e Controle de Telas
   const [currentTab, setCurrentTab] = useState<MainTabType>('cena');
+  const [highlightedWebNodeId, setHighlightedWebNodeId] = useState<string | null>(null);
   const [sceneComposerMode, setSceneComposerMode] = useState<'action' | 'quick_roll'>('action');
   const [showGMPanel, setShowGMPanel] = useState(false);
   const [showDiceModal, setShowDiceModal] = useState(false);
@@ -372,6 +376,7 @@ export default function ChronicleRoomPage() {
     audioDurationSec?: number;
     transcript?: string;
     recipientIds?: string[];
+    linkedRefs?: SceneMentionRef[];
   }) => {
     if (!chapter) return;
 
@@ -388,6 +393,7 @@ export default function ChronicleRoomPage() {
       audioDurationSec: payload.audioDurationSec,
       transcript: payload.transcript,
       recipientIds: payload.recipientIds,
+      linkedRefs: payload.linkedRefs,
     });
 
     setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
@@ -401,6 +407,7 @@ export default function ChronicleRoomPage() {
     audioDataUrl?: string;
     audioDurationSec?: number;
     transcript?: string;
+    linkedRefs?: SceneMentionRef[];
   }) => {
     if (!chapter) return;
 
@@ -417,6 +424,7 @@ export default function ChronicleRoomPage() {
       audioDurationSec: payload.audioDurationSec,
       transcript: payload.transcript,
       diceRoll: payload.diceRoll,
+      linkedRefs: payload.linkedRefs,
     });
 
     setSceneEntries((prev) => appendSceneEntryUnique(prev, newEntry));
@@ -761,13 +769,27 @@ export default function ChronicleRoomPage() {
     setStickyNotes((prev) => prev.filter((n) => n.id !== noteId));
   };
 
-  // Conectar duas pistas (Fio Vermelho)
-  const handleCreateConnection = async (fromId: string, toId: string, label?: string) => {
+  // Conectar duas pontas na Teia de Anansi
+  const handleCreateConnection = async (
+    fromId: string,
+    toId: string,
+    label?: string,
+    meta?: {
+      fromType?: WebNodeType;
+      toType?: WebNodeType;
+      threadColor?: WebThreadColor;
+      isSecret?: boolean;
+    }
+  ) => {
     const conn = await repo.createBoardConnection({
       campaignId,
       fromId,
       toId,
       label,
+      fromType: meta?.fromType,
+      toType: meta?.toType,
+      threadColor: meta?.threadColor,
+      isSecret: meta?.isSecret,
     });
     setBoardConnections((prev) => [...prev, conn]);
   };
@@ -1196,6 +1218,8 @@ export default function ChronicleRoomPage() {
                     activeSession={activeSession}
                     activeCharacter={activeCharacter}
                     availableCharacters={characters}
+                    clues={clues}
+                    npcs={npcs}
                     onSendTurn={handleSendTurn}
                     onSendActionWithRoll={handleSendActionWithRoll}
                     onOpenRollRequest={() => setShowRollRequestModal(true)}
@@ -1231,6 +1255,10 @@ export default function ChronicleRoomPage() {
                 }}
                 onEditEntry={handleEditEntry}
                 onDeleteEntry={handleDeleteEntry}
+                onSelectMentionRef={(ref) => {
+                  setHighlightedWebNodeId(ref.id);
+                  setCurrentTab('mural');
+                }}
               />
               </div>
 
@@ -1253,6 +1281,9 @@ export default function ChronicleRoomPage() {
         {currentTab === 'mural' && (
           <ClueBoardCanvas
             clues={clues}
+            npcs={npcs}
+            characters={characters}
+            highlightedNodeId={highlightedWebNodeId}
             stickyNotes={stickyNotes}
             boardConnections={boardConnections}
             activeSession={activeSession}

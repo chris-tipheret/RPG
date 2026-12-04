@@ -312,6 +312,7 @@ export class LocalStorageRepository implements IChronicleRepository {
     const id = 'entry-' + Math.random().toString(36).substring(2, 9);
     const newEntry: SceneEntry = {
       ...entry,
+      linkedRefs: entry.linkedRefs?.length ? [...entry.linkedRefs] : undefined,
       id,
       createdAt: new Date().toISOString(),
     };
@@ -392,10 +393,12 @@ export class LocalStorageRepository implements IChronicleRepository {
     for (const campId of Object.keys(store.clues)) {
       store.clues[campId] = store.clues[campId].filter((c) => c.id !== id);
     }
-    // Remove conexões associadas
+    // Remove conexões associadas a esta pista
     for (const campId of Object.keys(store.boardConnections)) {
       store.boardConnections[campId] = store.boardConnections[campId].filter(
-        (c) => c.fromId !== id && c.toId !== id
+        (c) =>
+          !((!c.fromType || c.fromType === 'clue') && c.fromId === id) &&
+          !((!c.toType || c.toType === 'clue') && c.toId === id)
       );
     }
     this.saveStore(store);
@@ -450,7 +453,14 @@ export class LocalStorageRepository implements IChronicleRepository {
   async createBoardConnection(conn: Omit<BoardConnection, 'id'>): Promise<BoardConnection> {
     const store = this.getStore();
     const id = 'conn-' + Math.random().toString(36).substring(2, 9);
-    const newConn: BoardConnection = { ...conn, id };
+    const newConn: BoardConnection = {
+      ...conn,
+      fromType: conn.fromType || 'clue',
+      toType: conn.toType || 'clue',
+      threadColor: conn.threadColor || 'crimson',
+      isSecret: Boolean(conn.isSecret),
+      id,
+    };
     if (!store.boardConnections[conn.campaignId]) {
       store.boardConnections[conn.campaignId] = [];
     }

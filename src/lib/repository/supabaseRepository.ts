@@ -22,18 +22,18 @@ function isUuid(val?: string | null): val is string {
   return Boolean(val && UUID_REGEX.test(val));
 }
 
-function isMissingCampaignMetaColumnError(
-  error: { code?: string; message?: string } | null
+function isMissingColumnError(
+  error: { code?: string; message?: string } | null,
+  columnHints: string[]
 ): boolean {
   if (!error) return false;
   if (error.code === '42703' || error.code === 'PGRST204') return true;
   const msg = (error.message || '').toLowerCase();
   return (
-    msg.includes('cover_image_url') ||
-    msg.includes('era_preset_id') ||
     msg.includes('schema cache') ||
     msg.includes('42703') ||
-    msg.includes('pgrst204')
+    msg.includes('pgrst204') ||
+    columnHints.some((hint) => msg.includes(hint.toLowerCase()))
   );
 }
 
@@ -170,6 +170,10 @@ function mapSceneEntry(row: any): SceneEntry {
     recipientIds: row.recipient_ids || undefined,
     diceRoll: row.dice_roll || undefined,
     rollRequest: row.roll_request || undefined,
+    linkedRefs:
+      Array.isArray(row.linked_refs) && row.linked_refs.length > 0
+        ? row.linked_refs
+        : undefined,
     isEdited: Boolean(row.is_edited),
     createdAt: row.created_at,
   };
@@ -210,6 +214,10 @@ function mapBoardConnection(row: any): BoardConnection {
     campaignId: row.campaign_id,
     fromId: row.from_clue_id,
     toId: row.to_clue_id,
+    fromType: row.from_type || 'clue',
+    toType: row.to_type || 'clue',
+    threadColor: row.thread_color || 'crimson',
+    isSecret: row.is_secret === undefined ? false : Boolean(row.is_secret),
     label: row.label || undefined,
   };
 }
@@ -359,7 +367,10 @@ export class SupabaseRepository implements IChronicleRepository {
       .select('*')
       .single();
 
-    if (error && isMissingCampaignMetaColumnError(error)) {
+    if (
+      error &&
+      isMissingColumnError(error, ['cover_image_url', 'era_preset_id'])
+    ) {
       usedFallback = true;
       const retry = await this.db
         .from('campaigns')
@@ -432,7 +443,10 @@ export class SupabaseRepository implements IChronicleRepository {
       .select('*')
       .single();
 
-    if (error && isMissingCampaignMetaColumnError(error)) {
+    if (
+      error &&
+      isMissingColumnError(error, ['cover_image_url', 'era_preset_id'])
+    ) {
       usedFallback = true;
       const fallbackPayload = { ...payload };
       delete fallbackPayload.cover_image_url;
@@ -921,29 +935,52 @@ export class SupabaseRepository implements IChronicleRepository {
       isUuid(id)
     );
 
-    const { data, error } = await this.db
+    const baseInsertPayload = {
+      chapter_id: entry.chapterId,
+      sub_scene_id: isUuid(entry.subSceneId) ? entry.subSceneId : null,
+      author_role: entry.authorRole,
+      author_id: authorId,
+      author_name: entry.authorName,
+      character_name: entry.characterName || null,
+      type: entry.type,
+      text_content: entry.textContent,
+      audio_url: entry.audioDataUrl || null,
+      audio_duration_sec: entry.audioDurationSec ?? null,
+      transcript: entry.transcript || null,
+      recipient_ids: validRecipientIds.length > 0 ? validRecipientIds : null,
+      dice_roll: entry.diceRoll || null,
+      roll_request: entry.rollRequest || null,
+    };
+
+    const extendedInsertPayload = {
+      ...baseInsertPayload,
+      linked_refs: entry.linkedRefs || [],
+    };
+
+    let usedFallback = false;
+    let { data, error } = await this.db
       .from('scene_entries')
-      .insert({
-        chapter_id: entry.chapterId,
-        sub_scene_id: isUuid(entry.subSceneId) ? entry.subSceneId : null,
-        author_role: entry.authorRole,
-        author_id: authorId,
-        author_name: entry.authorName,
-        character_name: entry.characterName || null,
-        type: entry.type,
-        text_content: entry.textContent,
-        audio_url: entry.audioDataUrl || null,
-        audio_duration_sec: entry.audioDurationSec ?? null,
-        transcript: entry.transcript || null,
-        recipient_ids: validRecipientIds.length > 0 ? validRecipientIds : null,
-        dice_roll: entry.diceRoll || null,
-        roll_request: entry.rollRequest || null,
-      })
+      .insert(extendedInsertPayload)
       .select('*')
       .single();
 
+    if (error && isMissingColumnError(error, ['linked_refs'])) {
+      usedFallback = true;
+      const retry = await this.db
+        .from('scene_entries')
+        .insert(baseInsertPayload)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw new Error(error.message);
-    return mapSceneEntry(data);
+    const created = mapSceneEntry(data);
+    if (usedFallback && entry.linkedRefs?.length) {
+      return { ...created, linkedRefs: entry.linkedRefs };
+    }
+    return created;
   }
 
   async updateSceneEntry(
@@ -955,17 +992,54 @@ export class SupabaseRepository implements IChronicleRepository {
     if (updates.rollRequest !== undefined) payload.roll_request = updates.rollRequest;
     if (updates.diceRoll !== undefined) payload.dice_roll = updates.diceRoll;
     if (updates.transcript !== undefined) payload.transcript = updates.transcript;
+    if (updates.linkedRefs !== undefined) payload.linked_refs = updates.linkedRefs;
     if (updates.isEdited !== undefined) payload.is_edited = updates.isEdited;
 
-    const { data, error } = await this.db
+    let usedFallback = false;
+    let { data, error } = await this.db
       .from('scene_entries')
       .update(payload)
       .eq('id', id)
       .select('*')
       .single();
 
+    if (error && isMissingColumnError(error, ['linked_refs'])) {
+      usedFallback = true;
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.linked_refs;
+
+      if (Object.keys(fallbackPayload).length > 0) {
+        const retry = await this.db
+          .from('scene_entries')
+          .update(fallbackPayload)
+          .eq('id', id)
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      } else {
+        const current = await this.db
+          .from('scene_entries')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (current.data) {
+          return {
+            ...mapSceneEntry(current.data),
+            ...(updates.linkedRefs !== undefined
+              ? { linkedRefs: updates.linkedRefs }
+              : {}),
+          };
+        }
+      }
+    }
+
     if (error) throw new Error(error.message);
-    return mapSceneEntry(data);
+    const updated = mapSceneEntry(data);
+    if (usedFallback && updates.linkedRefs !== undefined) {
+      return { ...updated, linkedRefs: updates.linkedRefs };
+    }
+    return updated;
   }
 
   async deleteSceneEntry(id: string): Promise<void> {
@@ -1115,19 +1189,59 @@ export class SupabaseRepository implements IChronicleRepository {
   async createBoardConnection(
     conn: Omit<BoardConnection, 'id'>
   ): Promise<BoardConnection> {
-    const { data, error } = await this.db
+    const basePayload = {
+      campaign_id: conn.campaignId,
+      from_clue_id: conn.fromId,
+      to_clue_id: conn.toId,
+      label: conn.label || null,
+    };
+
+    const extendedPayload = {
+      ...basePayload,
+      from_type: conn.fromType || 'clue',
+      to_type: conn.toType || 'clue',
+      thread_color: conn.threadColor || 'crimson',
+      is_secret: Boolean(conn.isSecret),
+    };
+
+    let usedFallback = false;
+    let { data, error } = await this.db
       .from('board_connections')
-      .insert({
-        campaign_id: conn.campaignId,
-        from_clue_id: conn.fromId,
-        to_clue_id: conn.toId,
-        label: conn.label || null,
-      })
+      .insert(extendedPayload)
       .select('*')
       .single();
 
+    if (
+      error &&
+      isMissingColumnError(error, [
+        'from_type',
+        'to_type',
+        'thread_color',
+        'is_secret',
+      ])
+    ) {
+      usedFallback = true;
+      const retry = await this.db
+        .from('board_connections')
+        .insert(basePayload)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw new Error(error.message);
-    return mapBoardConnection(data);
+    const created = mapBoardConnection(data);
+    if (usedFallback) {
+      return {
+        ...created,
+        fromType: conn.fromType || created.fromType,
+        toType: conn.toType || created.toType,
+        threadColor: conn.threadColor || created.threadColor,
+        isSecret: conn.isSecret ?? created.isSecret,
+      };
+    }
+    return created;
   }
 
   async deleteBoardConnection(id: string): Promise<void> {

@@ -64,4 +64,19 @@ BEGIN
   END IF;
 END $$;
 
+-- === ONDA #2: A Teia de Anansi & Menções ===
+
+ALTER TABLE public.board_connections
+  DROP CONSTRAINT IF EXISTS board_connections_from_clue_id_fkey,
+  DROP CONSTRAINT IF EXISTS board_connections_to_clue_id_fkey;
+
+ALTER TABLE public.board_connections
+  ADD COLUMN IF NOT EXISTS from_type TEXT DEFAULT 'clue',
+  ADD COLUMN IF NOT EXISTS to_type TEXT DEFAULT 'clue',
+  ADD COLUMN IF NOT EXISTS thread_color TEXT DEFAULT 'crimson',
+  ADD COLUMN IF NOT EXISTS is_secret BOOLEAN DEFAULT false;
+
+ALTER TABLE public.scene_entries
+  ADD COLUMN IF NOT EXISTS linked_refs JSONB DEFAULT '[]'::jsonb;
+
 COMMIT;

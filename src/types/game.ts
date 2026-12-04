@@ -208,6 +208,12 @@ export interface Character {
   conditions: CharacterCondition[]; // máximo 3
 }
 
+export interface SceneMentionRef {
+  id: string;
+  type: 'clue' | 'npc' | 'character';
+  label: string;
+}
+
 export interface SceneEntry {
   id: string;
   chapterId: string;
@@ -224,6 +230,7 @@ export interface SceneEntry {
   recipientIds?: string[]; // for private whispers (target user IDs or 'gm')
   diceRoll?: DiceRoll3d6;
   rollRequest?: RollRequestData;
+  linkedRefs?: SceneMentionRef[];
   isEdited?: boolean;
   createdAt: string;
 }
@@ -255,11 +262,18 @@ export interface StickyNote {
   posY: number;
 }
 
+export type WebNodeType = 'clue' | 'npc' | 'character';
+export type WebThreadColor = 'gold' | 'crimson' | 'amber';
+
 export interface BoardConnection {
   id: string;
   campaignId: string;
-  fromId: string; // Clue ID
-  toId: string; // Clue ID
+  fromId: string;
+  toId: string;
+  fromType?: WebNodeType;
+  toType?: WebNodeType;
+  threadColor?: WebThreadColor;
+  isSecret?: boolean;
   label?: string; // e.g., "Mesma caligrafia?"
 }
 

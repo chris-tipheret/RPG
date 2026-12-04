@@ -577,6 +577,7 @@ export async function createSceneEntry(
     }
     const newEntry: SceneEntry = {
       ...entry,
+      linkedRefs: entry.linkedRefs?.length ? [...entry.linkedRefs] : undefined,
       id: makeId('entry'),
       createdAt: new Date().toISOString(),
     };
@@ -640,7 +641,9 @@ export async function deleteClue(id: string, expectedCampaignId?: string): Promi
       }
       if (data.boardConnections[campId]) {
         data.boardConnections[campId] = data.boardConnections[campId].filter(
-          (conn) => conn.fromId !== id && conn.toId !== id
+          (conn) =>
+            !((!conn.fromType || conn.fromType === 'clue') && conn.fromId === id) &&
+            !((!conn.toType || conn.toType === 'clue') && conn.toId === id)
         );
       }
     }
@@ -717,6 +720,10 @@ export async function createBoardConnection(
     assertCampaignExists(data, conn.campaignId);
     const newConn: BoardConnection = {
       ...conn,
+      fromType: conn.fromType || 'clue',
+      toType: conn.toType || 'clue',
+      threadColor: conn.threadColor || 'crimson',
+      isSecret: Boolean(conn.isSecret),
       id: makeId('conn'),
     };
     if (!data.boardConnections[conn.campaignId]) {

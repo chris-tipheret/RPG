@@ -1,20 +1,27 @@
 'use client';
 
 import React, { useState } from 'react';
-import { SceneEntry, RoleType, SubScene, Character } from '@/types/game';
+import {
+  SceneEntry,
+  RoleType,
+  SubScene,
+  Character,
+  SceneMentionRef,
+} from '@/types/game';
 import { getTierDescription } from '@/lib/dice/roll3d6';
 import { getAbilityMeta, getSkillMeta } from '@/lib/rules/catalogs';
 import { AudioPlayer } from './AudioPlayer';
 import { DiceResultBlock } from './DiceResultBlock';
 import {
   Lock,
-  Volume2,
   Crown,
   User,
+  Users,
   Radio,
   Dices,
   EyeOff,
   Scroll,
+  ScrollText,
   ChevronDown,
   MapPin,
   CheckCircle2,
@@ -36,6 +43,7 @@ interface SceneFeedProps {
   onRespondRollRequest?: (entry: SceneEntry) => void;
   onEditEntry?: (entryId: string, newText: string) => Promise<void>;
   onDeleteEntry?: (entryId: string) => Promise<void>;
+  onSelectMentionRef?: (ref: SceneMentionRef) => void;
 }
 
 export const SceneFeed: React.FC<SceneFeedProps> = ({
@@ -50,6 +58,7 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
   onRespondRollRequest,
   onEditEntry,
   onDeleteEntry,
+  onSelectMentionRef,
 }) => {
   const [isNarrativeExpanded, setIsNarrativeExpanded] = useState(true);
   const [openMenuEntryId, setOpenMenuEntryId] = useState<string | null>(null);
@@ -480,6 +489,40 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
                 }`}
               >
                 {entry.textContent}
+              </div>
+            )}
+
+            {/* Chips clicáveis de vínculos com a Teia (Pistas, NPCs, PJs) */}
+            {entry.linkedRefs && entry.linkedRefs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {entry.linkedRefs.map((ref) => {
+                  const chipStyle =
+                    ref.type === 'clue'
+                      ? 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/40 text-amber-200'
+                      : ref.type === 'npc'
+                      ? 'bg-crimson-950/60 hover:bg-crimson-900/60 border-crimson-500/40 text-red-200'
+                      : 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-200';
+                  const typeLabel =
+                    ref.type === 'clue' ? 'Pista' : ref.type === 'npc' ? 'NPC' : 'PJ';
+                  return (
+                    <button
+                      key={`${ref.type}-${ref.id}`}
+                      type="button"
+                      onClick={() => onSelectMentionRef?.(ref)}
+                      title={`${typeLabel}: ${ref.label}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-serif transition-colors max-w-full cursor-pointer ${chipStyle}`}
+                    >
+                      {ref.type === 'clue' ? (
+                        <ScrollText className="w-3 h-3 shrink-0" />
+                      ) : ref.type === 'npc' ? (
+                        <Users className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <User className="w-3 h-3 shrink-0" />
+                      )}
+                      <span className="truncate max-w-[160px]">{ref.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 

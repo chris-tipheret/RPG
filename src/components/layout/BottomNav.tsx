@@ -3,7 +3,7 @@
 import React from 'react';
 import {
   Feather,
-  LayoutGrid,
+  GitBranch,
   Scroll,
   BookOpen,
   Beer,
@@ -29,7 +29,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     badge?: number;
   }> = [
     { id: 'cena', label: 'Cena', icon: Feather },
-    { id: 'mural', label: 'Mural', icon: LayoutGrid, badge: pocketUnreadCount },
+    { id: 'mural', label: 'Teia', icon: GitBranch, badge: pocketUnreadCount },
     { id: 'ficha', label: 'Ficha', icon: Scroll },
     { id: 'codice', label: 'Códice', icon: BookOpen },
     { id: 'bar', label: 'Bar', icon: Beer },

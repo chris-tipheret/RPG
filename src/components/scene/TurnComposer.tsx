@@ -4,8 +4,11 @@ import React, { useState } from 'react';
 import {
   AbilityId,
   ActiveUserSession,
+  CampaignNpc,
   Character,
+  Clue,
   DiceRoll3d6,
+  SceneMentionRef,
   SkillId,
 } from '@/types/game';
 import { execute3d6Roll } from '@/lib/dice/roll3d6';
@@ -30,6 +33,11 @@ import {
   ShieldCheck,
   AlertTriangle,
   Feather,
+  GitBranch,
+  ScrollText,
+  Users,
+  User,
+  X,
 } from 'lucide-react';
 
 const MIN_ACTION_CHARS = 5;
@@ -39,6 +47,8 @@ interface TurnComposerProps {
   activeSession: ActiveUserSession;
   activeCharacter?: Character;
   availableCharacters: Character[];
+  clues?: Clue[];
+  npcs?: CampaignNpc[];
   onSendTurn: (payload: {
     textContent: string;
     type: 'narrative' | 'audio_turn' | 'whisper';
@@ -46,6 +56,7 @@ interface TurnComposerProps {
     audioDurationSec?: number;
     transcript?: string;
     recipientIds?: string[];
+    linkedRefs?: SceneMentionRef[];
   }) => Promise<void>;
   onSendActionWithRoll: (payload: {
     textContent: string;
@@ -54,6 +65,7 @@ interface TurnComposerProps {
     audioDataUrl?: string;
     audioDurationSec?: number;
     transcript?: string;
+    linkedRefs?: SceneMentionRef[];
   }) => Promise<void>;
   onOpenRollRequest?: () => void;
 }
@@ -63,6 +75,8 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
   activeSession,
   activeCharacter,
   availableCharacters,
+  clues = [],
+  npcs = [],
   onSendTurn,
   onSendActionWithRoll,
   onOpenRollRequest,
@@ -79,6 +93,8 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [isRollingAction, setIsRollingAction] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [showWebPicker, setShowWebPicker] = useState(false);
+  const [linkedRefs, setLinkedRefs] = useState<SceneMentionRef[]>([]);
 
   // Estado da Rolagem 3d6 Integrada à Ação
   const [selectedAbility, setSelectedAbility] = useState<AbilityId>('perspicacia');
@@ -112,6 +128,31 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
     setSituationalMod(0);
     setUseQuality(false);
     setSpendBreath(false);
+    setLinkedRefs([]);
+    setShowWebPicker(false);
+  };
+
+  const visibleClues = clues.filter(
+    (c) =>
+      activeSession.role === 'gm' ||
+      c.visibility === 'board' ||
+      (c.visibility === 'pocket' && activeCharacter && c.ownerCharacterId === activeCharacter.id)
+  );
+  const activeNpcs = npcs.filter((n) => n.status !== 'archived');
+
+  const isRefSelected = (type: SceneMentionRef['type'], id: string) =>
+    linkedRefs.some((r) => r.type === type && r.id === id);
+
+  const toggleMentionRef = (ref: SceneMentionRef) => {
+    setLinkedRefs((prev) =>
+      prev.some((r) => r.type === ref.type && r.id === ref.id)
+        ? prev.filter((r) => !(r.type === ref.type && r.id === ref.id))
+        : [...prev, ref]
+    );
+  };
+
+  const removeMentionRef = (type: SceneMentionRef['type'], id: string) => {
+    setLinkedRefs((prev) => prev.filter((r) => !(r.type === type && r.id === id)));
   };
 
   // Envio apenas narrativa / áudio / sussurro (sem rolagem)
@@ -137,6 +178,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
         audioDurationSec: audioAttachment?.duration,
         transcript: transcript.trim() || undefined,
         recipientIds: isWhisper ? [whisperRecipientId] : undefined,
+        linkedRefs: linkedRefs.length > 0 ? linkedRefs : undefined,
       });
 
       resetForm();
@@ -192,6 +234,7 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
         audioDataUrl: audioAttachment?.url,
         audioDurationSec: audioAttachment?.duration,
         transcript: transcript.trim() || undefined,
+        linkedRefs: linkedRefs.length > 0 ? linkedRefs : undefined,
       });
 
       resetForm();
@@ -297,6 +340,190 @@ export const TurnComposer: React.FC<TurnComposerProps> = ({
           />
         </div>
       )}
+
+      {/* Vínculos com a Teia (Pistas, NPCs e Personagens) */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowWebPicker((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-serif transition-colors ${
+              showWebPicker || linkedRefs.length > 0
+                ? 'bg-gold-500/15 border-gold-500/50 text-gold-300'
+                : 'bg-obsidian-850 hover:bg-obsidian-800 border-obsidian-700 text-parchment-300/80 hover:text-gold-300'
+            }`}
+          >
+            <GitBranch className="w-3 h-3 text-gold-400 shrink-0" />
+            <span>+ Vincular à Teia</span>
+            {linkedRefs.length > 0 && (
+              <span className="font-mono text-[10px] bg-gold-500 text-obsidian-950 font-bold px-1.5 rounded-full">
+                {linkedRefs.length}
+              </span>
+            )}
+          </button>
+
+          {linkedRefs.map((ref) => (
+            <span
+              key={`${ref.type}-${ref.id}`}
+              className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full border text-[11px] max-w-full ${
+                ref.type === 'clue'
+                  ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                  : ref.type === 'npc'
+                  ? 'bg-crimson-950/60 border-crimson-500/40 text-red-200'
+                  : 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+              }`}
+            >
+              {ref.type === 'clue' ? (
+                <ScrollText className="w-3 h-3 shrink-0" />
+              ) : ref.type === 'npc' ? (
+                <Users className="w-3 h-3 shrink-0" />
+              ) : (
+                <User className="w-3 h-3 shrink-0" />
+              )}
+              <span className="truncate max-w-[140px] font-serif">{ref.label}</span>
+              <button
+                type="button"
+                onClick={() => removeMentionRef(ref.type, ref.id)}
+                className="p-0.5 rounded-full hover:bg-black/30 transition-colors"
+                aria-label={`Remover vínculo ${ref.label}`}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+
+        {showWebPicker && (
+          <div className="bg-obsidian-950/90 border border-gold-600/35 rounded-xl p-2.5 space-y-2.5 animate-in fade-in">
+            <div className="flex items-center justify-between gap-2 border-b border-obsidian-800 pb-1.5">
+              <span className="text-[11px] font-serif font-bold text-gold-300 flex items-center gap-1.5">
+                <GitBranch className="w-3 h-3 text-gold-400" />
+                <span>Anexar pontos da Teia ao turno</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowWebPicker(false)}
+                className="text-parchment-300/70 hover:text-parchment-100 p-0.5 rounded"
+                aria-label="Fechar seletor da Teia"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {visibleClues.length === 0 &&
+            activeNpcs.length === 0 &&
+            availableCharacters.length === 0 ? (
+              <p className="text-[11px] text-parchment-300/60 italic">
+                Nenhuma pista, NPC ou personagem disponível para vincular ainda.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {visibleClues.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider font-serif text-amber-300/80 block">
+                      Pistas
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {visibleClues.map((clue) => {
+                        const selected = isRefSelected('clue', clue.id);
+                        return (
+                          <button
+                            key={clue.id}
+                            type="button"
+                            onClick={() =>
+                              toggleMentionRef({
+                                id: clue.id,
+                                type: 'clue',
+                                label: clue.title,
+                              })
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition-colors max-w-full ${
+                              selected
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-200 font-semibold'
+                                : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-amber-500/50'
+                            }`}
+                          >
+                            <ScrollText className="w-3 h-3 text-amber-400 shrink-0" />
+                            <span className="truncate max-w-[160px]">{clue.title}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {activeNpcs.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider font-serif text-crimson-300/90 block">
+                      NPCs
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeNpcs.map((npc) => {
+                        const selected = isRefSelected('npc', npc.id);
+                        return (
+                          <button
+                            key={npc.id}
+                            type="button"
+                            onClick={() =>
+                              toggleMentionRef({
+                                id: npc.id,
+                                type: 'npc',
+                                label: npc.name,
+                              })
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition-colors max-w-full ${
+                              selected
+                                ? 'bg-crimson-500/20 border-crimson-400 text-red-200 font-semibold'
+                                : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-crimson-500/50'
+                            }`}
+                          >
+                            <Users className="w-3 h-3 text-crimson-400 shrink-0" />
+                            <span className="truncate max-w-[160px]">{npc.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {availableCharacters.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider font-serif text-emerald-300/80 block">
+                      Personagens (PJs)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableCharacters.map((char) => {
+                        const selected = isRefSelected('character', char.id);
+                        return (
+                          <button
+                            key={char.id}
+                            type="button"
+                            onClick={() =>
+                              toggleMentionRef({
+                                id: char.id,
+                                type: 'character',
+                                label: char.name,
+                              })
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition-colors max-w-full ${
+                              selected
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 font-semibold'
+                                : 'bg-obsidian-900 border-obsidian-700 text-parchment-300 hover:border-emerald-500/50'
+                            }`}
+                          >
+                            <User className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <span className="truncate max-w-[160px]">{char.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Painel Integrado de Rolagem 3d6 */}
       <div className="bg-obsidian-950/70 border border-gold-600/35 rounded-xl p-2.5 sm:p-3 space-y-2.5">
