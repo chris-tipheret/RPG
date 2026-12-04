@@ -215,6 +215,18 @@ BEGIN
     FROM pg_policies
     WHERE schemaname = 'public'
       AND tablename = 'campaigns'
+      AND policyname = 'campaigns_select_public_fase5'
+  ) THEN
+    CREATE POLICY "campaigns_select_public_fase5" ON public.campaigns
+      FOR SELECT TO public
+      USING (true);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'campaigns'
       AND policyname = 'campaigns_delete_gm_fase5'
   ) THEN
     CREATE POLICY "campaigns_delete_gm_fase5" ON public.campaigns

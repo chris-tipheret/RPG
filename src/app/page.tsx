@@ -112,10 +112,8 @@ export default function LobbyPage() {
           router.replace(pendingInvite);
           return;
         }
-        loadMyCampaigns();
-      } else {
-        setMyCampaigns([]);
       }
+      loadMyCampaigns();
     }).catch(() => {
       setIsCheckingAuth(false);
     });
@@ -483,7 +481,7 @@ export default function LobbyPage() {
           </section>
         )}
 
-        {/* Minhas Crônicas (Mesas Criadas ou Participantes) */}
+        {/* Crônicas na Plataforma (sempre visível na tela inicial) */}
         {supabaseEnabled && isCheckingAuth ? (
           <section className="bg-obsidian-900/90 border border-obsidian-800 rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="w-40 h-5 bg-obsidian-800 rounded animate-pulse" />
@@ -492,7 +490,7 @@ export default function LobbyPage() {
               <div className="h-28 rounded-2xl bg-obsidian-850 border border-obsidian-800 animate-pulse" />
             </div>
           </section>
-        ) : (!supabaseEnabled || userEmail) ? (
+        ) : (
           <section className="bg-obsidian-900/90 border border-gold-600/40 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between gap-2 border-b border-obsidian-800 pb-3">
               <div className="flex items-center gap-2">
@@ -696,24 +694,6 @@ export default function LobbyPage() {
                 })}
               </div>
             )}
-          </section>
-        ) : (
-          <section className="bg-obsidian-900/90 border border-obsidian-700 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
-            <div className="space-y-1 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-2 text-gold-400 font-serif font-bold text-sm">
-                <Scroll className="w-4 h-4" />
-                <span>Minhas Crônicas & Mesas Ativas</span>
-              </div>
-              <p className="text-xs text-parchment-300/80">
-                Entre com seu e-mail para acessar as campanhas em que você participa ou criar uma mesa como Mestre.
-              </p>
-            </div>
-            <Link
-              href="/login"
-              className="shrink-0 px-5 py-2.5 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl shadow-gold-glow transition-all"
-            >
-              Entrar na Minha Conta
-            </Link>
           </section>
         )}
 

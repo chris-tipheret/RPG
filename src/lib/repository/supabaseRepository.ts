@@ -279,9 +279,6 @@ export class SupabaseRepository implements IChronicleRepository {
   // ==================== CAMPANHAS ====================
 
   async getMyCampaigns(): Promise<Campaign[]> {
-    const userId = await this.getCurrentUserId();
-    if (!userId) return [];
-
     const { data, error } = await this.db
       .from('campaigns')
       .select('*')
