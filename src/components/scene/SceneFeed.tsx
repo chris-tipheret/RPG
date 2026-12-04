@@ -12,8 +12,16 @@ import { getTierDescription, redactBlindDiceRoll } from '@/lib/dice/roll3d6';
 import { getAbilityMeta, getSkillMeta } from '@/lib/rules/catalogs';
 import { AudioPlayer } from './AudioPlayer';
 import { DiceResultBlock } from './DiceResultBlock';
+import { getAtmosphereEngine } from '@/lib/audio/WebAudioAtmosphereEngine';
+import {
+  DEFAULT_CHARACTER_VOICE,
+  DEFAULT_GM_VOICE,
+  speakWithBrowserFallback,
+  stopBrowserTts,
+} from '@/lib/audio/ttsCatalog';
 import {
   Lock,
+  Volume2,
   Crown,
   User,
   Users,
@@ -47,6 +55,8 @@ interface SceneFeedProps {
   onRevealBlindRoll?: (entryId: string) => Promise<void>;
   onToggleReaction?: (entryId: string, emoji: string) => void;
   currentActorName?: string;
+  campaignId?: string;
+  gmVoiceProfile?: { voiceName: string; speakingRate?: number; pitch?: number };
 }
 
 const SCENE_REACTION_EMOJIS = ['🔥', '😂', '💀', '😱', '⚔️', '🕵️', '👑'] as const;
@@ -67,8 +77,92 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
   onRevealBlindRoll,
   onToggleReaction,
   currentActorName,
+  campaignId,
+  gmVoiceProfile,
 }) => {
   const [isNarrativeExpanded, setIsNarrativeExpanded] = useState(true);
+  const [speakingEntryId, setSpeakingEntryId] = useState<string | null>(null);
+  const activeTtsAudioRef = React.useRef<HTMLAudioElement | null>(null);
+  const cancelTtsRef = React.useRef<(() => void) | null>(null);
+
+  const stopEntrySpeech = () => {
+    if (activeTtsAudioRef.current) {
+      activeTtsAudioRef.current.pause();
+      activeTtsAudioRef.current = null;
+    }
+    if (cancelTtsRef.current) {
+      cancelTtsRef.current();
+      cancelTtsRef.current = null;
+    }
+    stopBrowserTts();
+    setSpeakingEntryId(null);
+    try {
+      getAtmosphereEngine().setVoiceDucking('scene-entry-tts', false);
+    } catch {}
+  };
+
+  const handleToggleListenEntry = async (entry: SceneEntry) => {
+    if (speakingEntryId === entry.id) {
+      stopEntrySpeech();
+      return;
+    }
+    stopEntrySpeech();
+    setSpeakingEntryId(entry.id);
+    try {
+      getAtmosphereEngine().setVoiceDucking('scene-entry-tts', true);
+    } catch {}
+
+    const directUrl = entry.audioDataUrl || entry.ttsAudioUrl;
+    if (directUrl) {
+      const audio = new Audio(directUrl);
+      activeTtsAudioRef.current = audio;
+      audio.onended = stopEntrySpeech;
+      audio.onerror = stopEntrySpeech;
+      try {
+        await audio.play();
+        return;
+      } catch {}
+    }
+
+    const char = characters.find(
+      (c) => c.name === entry.characterName || c.playerId === entry.authorId
+    );
+    const voice =
+      entry.authorRole === 'gm'
+        ? gmVoiceProfile || DEFAULT_GM_VOICE
+        : char?.voiceProfile || DEFAULT_CHARACTER_VOICE;
+    const spoken = `${entry.characterName || entry.authorName}: ${entry.textContent}`;
+
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: spoken,
+          voiceName: voice.voiceName,
+          speakingRate: voice.speakingRate ?? 1.0,
+          pitch: voice.pitch,
+          entryId: entry.id,
+          campaignId,
+        }),
+      });
+      const data = await res.json();
+      if (data.audioUrl) {
+        const audio = new Audio(data.audioUrl);
+        activeTtsAudioRef.current = audio;
+        audio.onended = stopEntrySpeech;
+        audio.onerror = stopEntrySpeech;
+        await audio.play();
+        return;
+      }
+    } catch {}
+
+    cancelTtsRef.current = speakWithBrowserFallback(
+      spoken,
+      voice.speakingRate ?? 1.0,
+      stopEntrySpeech
+    );
+  };
   const [openMenuEntryId, setOpenMenuEntryId] = useState<string | null>(null);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
@@ -386,6 +480,22 @@ export const SceneFeed: React.FC<SceneFeedProps> = ({
                 <span className="text-[11px] font-mono text-parchment-300/60">
                   {formatTime(entry.createdAt)}
                 </span>
+                {entry.type !== 'system_event' &&
+                  Boolean(entry.textContent?.trim() || entry.audioDataUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleListenEntry(entry)}
+                      className={`p-1 rounded-md transition-colors flex items-center gap-1 text-[10px] font-serif ${
+                        speakingEntryId === entry.id
+                          ? 'bg-gold-500 text-obsidian-950 font-bold px-1.5'
+                          : 'text-parchment-300/65 hover:text-gold-300 hover:bg-obsidian-800'
+                      }`}
+                      title={speakingEntryId === entry.id ? 'Parar leitura' : 'Ouvir este turno'}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      {speakingEntryId === entry.id && <span>Parar</span>}
+                    </button>
+                  )}
                 {entry.isEdited && (
                   <span className="text-[10px] italic text-parchment-300/50">
                     (editado)

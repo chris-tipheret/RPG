@@ -12,6 +12,7 @@ import {
   getMergedInventoryPresets,
   INVENTORY_CATEGORY_META,
 } from '@/lib/rules/inventoryCatalog';
+import { PT_BR_VOICE_PRESETS } from '@/lib/audio/ttsCatalog';
 import {
   Flame,
   HeartCrack,
@@ -512,6 +513,37 @@ export const LiveSheetPanel: React.FC<LiveSheetPanelProps> = ({
             })}
           </div>
         )}
+      </div>
+
+      {/* Seletor de Voz PT-BR para Narração (TTS) */}
+      <div className="pt-2 border-t border-obsidian-800 space-y-1.5">
+        <label className="text-[10px] font-serif font-bold text-gold-400 uppercase tracking-wider block">
+          Voz de Narração (PT-BR)
+        </label>
+        <select
+          disabled={!canEdit || busy}
+          value={targetChar.voiceProfile?.voiceName || 'pt-BR-Neural2-B'}
+          onChange={async (e) => {
+            setBusy(true);
+            try {
+              await onUpdateCharacter(targetChar.id, {
+                voiceProfile: {
+                  voiceName: e.target.value,
+                  speakingRate: targetChar.voiceProfile?.speakingRate ?? 1.0,
+                },
+              });
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="w-full bg-obsidian-950 border border-obsidian-700 rounded-lg px-2.5 py-1.5 text-[11px] text-parchment-200 focus:outline-none focus:border-gold-500 disabled:opacity-50"
+        >
+          {PT_BR_VOICE_PRESETS.map((v) => (
+            <option key={v.voiceName} value={v.voiceName}>
+              {v.label} — {v.style}
+            </option>
+          ))}
+        </select>
       </div>
     </div>
   );

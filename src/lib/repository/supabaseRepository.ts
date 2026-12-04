@@ -138,6 +138,7 @@ function mapCharacter(row: any): Character {
       ? fallback.inventory
       : [],
     conditions: row.conditions || [],
+    voiceProfile: row.voice_profile || undefined,
   };
 }
 
@@ -170,6 +171,7 @@ function mapSceneEntry(row: any): SceneEntry {
       row.audio_duration_sec !== null && row.audio_duration_sec !== undefined
         ? Number(row.audio_duration_sec)
         : undefined,
+    ttsAudioUrl: row.tts_audio_url || undefined,
     transcript: row.transcript || undefined,
     recipientIds: row.recipient_ids || undefined,
     diceRoll: row.dice_roll || undefined,
@@ -874,6 +876,7 @@ export class SupabaseRepository implements IChronicleRepository {
     if (updates.woundsMax !== undefined) payload.wounds_max = updates.woundsMax;
     if (updates.inventory !== undefined) payload.inventory = updates.inventory;
     if (updates.conditions !== undefined) payload.conditions = updates.conditions;
+    if (updates.voiceProfile !== undefined) payload.voice_profile = updates.voiceProfile;
 
     let { data, error } = await this.db
       .from('characters')
@@ -884,13 +887,16 @@ export class SupabaseRepository implements IChronicleRepository {
 
     if (
       error &&
-      (error.message.includes('wounds_') || error.message.includes('inventory'))
+      (error.message.includes('wounds_') ||
+        error.message.includes('inventory') ||
+        isMissingColumnError(error, ['voice_profile']))
     ) {
       saveLiveSheetFallback(id, updates);
       const fallbackPayload = { ...payload };
       delete fallbackPayload.wounds_current;
       delete fallbackPayload.wounds_max;
       delete fallbackPayload.inventory;
+      delete fallbackPayload.voice_profile;
 
       if (Object.keys(fallbackPayload).length > 0) {
         const retry = await this.db
@@ -1450,6 +1456,7 @@ export class SupabaseRepository implements IChronicleRepository {
       appearance: row.appearance || '',
       hiddenGoal: row.hidden_goal || '',
       avatarUrl: row.avatar_url || undefined,
+      voiceProfile: row.voice_profile || undefined,
       status: row.status === 'archived' ? 'archived' : 'active',
       createdAt: row.created_at,
     }));

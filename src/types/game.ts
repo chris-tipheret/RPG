@@ -167,11 +167,18 @@ export interface CustomInventoryPreset {
   note: string;
 }
 
+export interface VoiceProfile {
+  voiceName: string;
+  speakingRate?: number;
+  pitch?: number;
+}
+
 export interface CampaignSettings {
   breathLabel?: string;
   minActionChars?: number;
   defaultClockHours?: 24 | 48;
   allowPlayerBlindRolls?: boolean;
+  gmVoiceProfile?: VoiceProfile;
   customQualities?: CustomRuleItem[];
   customFlaws?: CustomRuleItem[];
   customInventoryPresets?: CustomInventoryPreset[];
@@ -245,6 +252,7 @@ export interface Character {
   woundsMax?: number; // padrão 3
   inventory?: CharacterInventoryItem[];
   conditions: CharacterCondition[]; // máximo 3
+  voiceProfile?: VoiceProfile;
 }
 
 export interface SceneMentionRef {
@@ -265,6 +273,7 @@ export interface SceneEntry {
   textContent: string;
   audioDataUrl?: string; // base64 data url or Storage public url for voice turns
   audioDurationSec?: number;
+  ttsAudioUrl?: string;
   transcript?: string;
   recipientIds?: string[]; // for private whispers (target user IDs or 'gm')
   diceRoll?: DiceRoll3d6;
@@ -337,6 +346,7 @@ export interface CampaignNpc {
   appearance: string;
   hiddenGoal: string;
   avatarUrl?: string;
+  voiceProfile?: VoiceProfile;
   status: 'active' | 'archived';
   createdAt?: string;
 }

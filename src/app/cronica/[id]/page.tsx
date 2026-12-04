@@ -32,6 +32,7 @@ import { WorldClockBanner } from '@/components/layout/WorldClockBanner';
 import { RoleOnboardingModal } from '@/components/layout/RoleOnboardingModal';
 import { SceneFeed } from '@/components/scene/SceneFeed';
 import { SoundboardBar } from '@/components/scene/SoundboardBar';
+import { ListenSceneBar } from '@/components/scene/ListenSceneBar';
 import { TurnComposer } from '@/components/scene/TurnComposer';
 import { QuickRollPanel } from '@/components/scene/QuickRollPanel';
 import { DiceRoller3d6Modal, DiceRollPrefill } from '@/components/scene/DiceRoller3d6Modal';
@@ -1262,6 +1263,22 @@ export default function ChronicleRoomPage() {
                 inviteCode={campaign.inviteCode}
               />
 
+              {/* Modo "Ouvir Cena" (Audiolivro Sequencial PT-BR) */}
+              <ListenSceneBar
+                campaignId={campaignId}
+                entries={redactBlindEntriesForViewer(
+                  filteredEntries,
+                  activeSession.role === 'gm'
+                )}
+                characters={characters}
+                gmVoiceProfile={campaign.settings?.gmVoiceProfile}
+                onEntryTtsCached={(entryId, ttsAudioUrl) => {
+                  setSceneEntries((prev) =>
+                    prev.map((e) => (e.id === entryId ? { ...e, ttsAudioUrl } : e))
+                  );
+                }}
+              />
+
               {/* Feed Histórico */}
               <SceneFeed
                 entries={redactBlindEntriesForViewer(
@@ -1273,6 +1290,8 @@ export default function ChronicleRoomPage() {
                 currentUserId={activeSession.playerId}
                 currentUserRole={activeSession.role}
                 currentActorName={activeSession.characterName || activeSession.playerName}
+                campaignId={campaignId}
+                gmVoiceProfile={campaign.settings?.gmVoiceProfile}
                 openingNarrative={chapter.openingNarrative}
                 chapterTitle={chapter.title}
                 activeSubSceneName={activeSubScene?.name}
