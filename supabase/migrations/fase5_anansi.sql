@@ -210,17 +210,9 @@ BEGIN
       WITH CHECK (bucket_id = 'tts-audio');
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'campaigns'
-      AND policyname = 'campaigns_select_public_fase5'
-  ) THEN
-    CREATE POLICY "campaigns_select_public_fase5" ON public.campaigns
-      FOR SELECT TO public
-      USING (true);
-  END IF;
+  -- A leitura global de campanhas foi removida; use a política de membros
+-- instalada em rpg_security_hardening.sql.
+DROP POLICY IF EXISTS "campaigns_select_public_fase5" ON public.campaigns;
 
   IF NOT EXISTS (
     SELECT 1

@@ -96,7 +96,8 @@ export default function JoinByInvitePage() {
       const supaRepo = repo as SupabaseRepository;
       const membership = await supaRepo.joinCampaignAsPlayer(
         camp.id,
-        user.email?.split('@')[0] || 'Viajante'
+        user.email?.split('@')[0] || 'Viajante',
+        inviteCode
       );
 
       const chars = await repo.getCharacters(camp.id);

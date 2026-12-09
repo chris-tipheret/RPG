@@ -302,14 +302,12 @@ export class SupabaseRepository implements IChronicleRepository {
 
   async getCampaignByInviteCode(code: string): Promise<Campaign | null> {
     const normalized = code.trim().toUpperCase();
-    const { data, error } = await this.db
-      .from('campaigns')
-      .select('*')
-      .eq('invite_code', normalized)
-      .maybeSingle();
-
+    const { data, error } = await this.db.rpc('lookup_campaign_by_invite', {
+      p_invite_code: normalized,
+    });
     if (error) throw new Error(error.message);
-    return data ? mapCampaign(data) : null;
+    const row = Array.isArray(data) ? data[0] : null;
+    return row ? mapCampaign(row) : null;
   }
 
   async createCampaign(
@@ -797,7 +795,7 @@ export class SupabaseRepository implements IChronicleRepository {
     let { data, error } = await this.db
       .from('characters')
       .insert(insertPayload)
-      .select('*')
+      .select('id')
       .single();
 
     if (
@@ -811,14 +809,17 @@ export class SupabaseRepository implements IChronicleRepository {
       const retry = await this.db
         .from('characters')
         .insert(fallbackPayload)
-        .select('*')
+        .select('id')
         .single();
       data = retry.data;
       error = retry.error;
     }
 
     if (error) throw new Error(error.message);
-    return mapCharacter(data);
+    if (!data) throw new Error('Ficha criada, mas dados não retornados');
+    const created = await this.getCharacter(data.id);
+    if (!created) throw new Error('Ficha criada, mas não foi possível relê-la pela view segura.');
+    return created;
   }
 
   async updateCharacter(
@@ -856,7 +857,7 @@ export class SupabaseRepository implements IChronicleRepository {
       .from('characters')
       .update(payload)
       .eq('id', id)
-      .select('*')
+      .select('id')
       .single();
 
     if (
@@ -877,12 +878,13 @@ export class SupabaseRepository implements IChronicleRepository {
           .from('characters')
           .update(fallbackPayload)
           .eq('id', id)
-          .select('*')
+          .select('id')
           .single();
         data = retry.data;
         error = retry.error;
       } else {
-        const current = await this.getCharacter(id);
+        if (!data) throw new Error('Dados não disponíveis para atualização');
+        const current = await this.getCharacter(data.id);
         if (current) {
           return {
             ...current,
@@ -895,7 +897,10 @@ export class SupabaseRepository implements IChronicleRepository {
     }
 
     if (error) throw new Error(error.message);
-    return mapCharacter(data);
+    if (!data) throw new Error('Dados não disponíveis');
+    const updatedCharacter = await this.getCharacter(data.id);
+    if (!updatedCharacter) throw new Error('Ficha atualizada, mas não foi possível relê-la pela view segura.');
+    return updatedCharacter;
   }
 
   // ==================== FEED DA CENA ====================
@@ -1560,33 +1565,22 @@ export class SupabaseRepository implements IChronicleRepository {
 
   async joinCampaignAsPlayer(
     campaignId: string,
-    playerName: string
+    playerName: string,
+    inviteCode: string
   ): Promise<{ role: 'gm' | 'player' }> {
     const userId = await this.getCurrentUserId();
-    if (!userId) {
-      throw new Error('Usuário não autenticado.');
-    }
-
-    const { data: existing } = await this.db
-      .from('campaign_members')
-      .select('role')
-      .eq('campaign_id', campaignId)
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (existing) {
-      return { role: existing.role as 'gm' | 'player' };
-    }
-
-    const { error } = await this.db.from('campaign_members').insert({
-      campaign_id: campaignId,
-      user_id: userId,
-      role: 'player',
-      player_name: playerName || 'Viajante',
+    if (!userId) throw new Error('Usuário não autenticado.');
+    const { data, error } = await this.db.rpc('join_campaign_with_invite', {
+      p_campaign_id: campaignId,
+      p_invite_code: inviteCode.trim().toUpperCase(),
+      p_player_name: playerName || 'Viajante',
     });
-
     if (error) throw new Error(error.message);
-    return { role: 'player' };
+    const row = Array.isArray(data) ? data[0] : null;
+    if (!row || (row.role !== 'gm' && row.role !== 'player')) {
+      throw new Error('O convite não autorizou a entrada na campanha.');
+    }
+    return { role: row.role };
   }
 
   async getUserMembership(

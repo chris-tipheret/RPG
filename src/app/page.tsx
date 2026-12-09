@@ -656,7 +656,8 @@ export default function LobbyPage() {
                                     const supaRepo = repo as SupabaseRepository;
                                     await supaRepo.joinCampaignAsPlayer(
                                       camp.id,
-                                      userEmail || 'Viajante'
+                                      userEmail || 'Viajante',
+                                      camp.inviteCode
                                     );
                                   }
                                   router.push(`/cronica/${camp.id}`);
