@@ -39,7 +39,7 @@ import { DiceRoller3d6Modal, DiceRollPrefill } from '@/components/scene/DiceRoll
 import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
 import { RecapModal } from '@/components/scene/RecapModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
-import { CharacterSheetCard } from '@/components/character/CharacterSheetCard';
+import CharacterSheet from '@/components/character/CharacterSheet';
 import { CharacterWizard } from '@/components/character/CharacterWizard';
 import { LiveSheetPanel } from '@/components/character/LiveSheetPanel';
 import { CodexGrid } from '@/components/codex/CodexGrid';
@@ -1390,12 +1390,10 @@ export default function ChronicleRoomPage() {
             </div>
 
             {activeCharacter ? (
-              <CharacterSheetCard
+              <CharacterSheet
                 character={activeCharacter}
-                userRole={activeSession.role}
-                currentUserId={activeSession.playerId}
-                onUpdateCharacter={handleUpdateCharacter}
-                onTriggerFlaw={handleTriggerFlaw}
+                repo={repo}
+                titulo="Ficha do Personagem"
               />
             ) : (
               <div className="bg-obsidian-900 border border-obsidian-750 p-6 rounded-2xl text-center space-y-3">

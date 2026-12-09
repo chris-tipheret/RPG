@@ -2,16 +2,17 @@
 
 import React, { useState } from 'react';
 import { Character } from '@/types/game';
+import { IChronicleRepository } from '@/lib/repository';
 
 interface CharacterSheetProps {
   character: Character | null;
-  onSave?: (character: Character) => void;
+  repo?: IChronicleRepository;
   titulo?: string;
 }
 
 export default function CharacterSheet({
   character,
-  onSave,
+  repo,
   titulo = 'Ficha de Personagem',
 }: CharacterSheetProps) {
   if (!character) {
@@ -31,13 +32,28 @@ export default function CharacterSheet({
   const [habilidadesNome, setHabilidadeNome] = useState('');
   const [totalHabilidades, setTotalHabilidades] = useState(0);
 
-  const enviarFicha = (evento: React.FormEvent<HTMLFormElement>) => {
+  const salvarNoRepositorio = async (atualizacoes: Partial<Character>) => {
+    if (!repo) return;
+    try {
+      // O repositório espera o objeto Character completo, então espalhamos o character existente
+      // e mesclamos apenas as alterações que o usuário fez no formulário
+      await repo.updateCharacter(character.id, {
+        ...character,
+        ...atualizacoes,
+      } as Character);
+    } catch (err) {
+      console.error('Erro ao salvar ficha no repositório:', err);
+    }
+  };
+
+  const enviarFicha = async (evento: React.FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
-    onSave?.({
+    const atualizacoes: Partial<Character> = {
       ...character,
       name: nome.trim(),
       historicalConcept: historico.trim(),
-    });
+    };
+    await salvarNoRepositorio(atualizacoes);
   };
 
   return (
