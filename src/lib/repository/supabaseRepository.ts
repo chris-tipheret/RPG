@@ -111,6 +111,7 @@ function mapCharacter(row: any): Character {
     playerId: row.player_id,
     playerName: row.player_name,
     name: row.name,
+    age: row.age || 0,
     avatarUrl: row.avatar_url || undefined,
     avatarInitials: row.avatar_initials,
     historicalConcept: row.historical_concept,

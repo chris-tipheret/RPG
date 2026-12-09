@@ -38,7 +38,7 @@ interface CharacterWizardProps {
   onClose: () => void;
   campaignId: string;
   campaignSettings?: CampaignSettings;
-  onCharacterCreated: (newChar: Omit<Character, 'id'>) => Promise<void>;
+  onCharacterCreated: (newChar: Omit<Character, 'id'> & { age: number }) => Promise<void>;
 }
 
 const INITIAL_SKILLS: Record<SkillId, 0 | 1 | 2> = {
@@ -258,6 +258,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
         craftSpecialty: needsCraftSpecialty ? craftSpecialty.trim() : undefined,
         qualities: selectedQualities,
         flaws: selectedFlaws,
+        age: 30, // Valor inicial padrão
         breathCurrent: 3,
         breathMax: 3,
         conditions: [],

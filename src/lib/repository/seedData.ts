@@ -23,6 +23,7 @@ export const DEMO_CHARACTERS = {
     playerId: 'player-mateus',
     playerName: 'Mateus Ferraz',
     name: 'Mateus Ferraz',
+    age: 32,
     avatarInitials: 'MF',
     historicalConcept: 'Aprendiz de Tipógrafo',
     eventBond:
@@ -71,6 +72,7 @@ export const DEMO_CHARACTERS = {
     playerId: 'player-helena',
     playerName: 'Helena Vasconcelos',
     name: 'Helena Vasconcelos',
+    age: 28,
     avatarInitials: 'HV',
     historicalConcept: 'Cirurgiã e Boticária de Bordo',
     eventBond:
@@ -129,6 +131,7 @@ export const DEMO_CHARACTERS = {
     playerId: 'player-joaquim',
     playerName: 'Joaquim da Nóbrega',
     name: 'Joaquim da Nóbrega',
+    age: 41,
     avatarInitials: 'JN',
     historicalConcept: 'Piloto-Sota e Navegador da Esquadra',
     eventBond:
@@ -177,6 +180,7 @@ export const DEMO_CHARACTERS = {
     playerId: 'player-beatriz',
     playerName: 'Dona Beatriz de Alencastro',
     name: 'Dona Beatriz de Alencastro',
+    age: 35,
     avatarInitials: 'BA',
     historicalConcept: 'Dama de Companhia e Copista Cifrada',
     eventBond:
@@ -224,6 +228,7 @@ export const DEMO_CHARACTERS = {
     playerId: 'player-vicente',
     playerName: 'Frei Vicente do Desterro',
     name: 'Frei Vicente do Desterro',
+    age: 45,
     avatarInitials: 'FV',
     historicalConcept: 'Capelão e Arquivista da Real Biblioteca',
     eventBond:

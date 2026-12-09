@@ -220,12 +220,19 @@ export interface Chapter {
   customMusicTitle?: string;
 }
 
+export interface CharacterWeapon {
+  id: string;
+  name: string;
+  damage: string;
+}
+
 export interface Character {
   id: string;
   campaignId: string;
   playerId: string;
   playerName: string;
   name: string;
+  age: number;
   avatarUrl?: string;
   avatarInitials: string;
 
@@ -233,24 +240,30 @@ export interface Character {
   historicalConcept: string; // ex: "Aprendiz de Tipógrafo"
   eventBond: string; // vínculo com o fato real
   secretMotivation: string; // privado (jogador + Mestre)
+  characteristics?: string[]; // 3 características
 
   // Bloco 2: 4 Habilidades Base (valores únicos de [+2, +1, 0, -1])
   abilities: Record<AbilityId, -1 | 0 | 1 | 2>;
 
-  // Bloco 3: 12 Perícias (1 com +2, 3 com +1, demais 0)
-  skills: Record<SkillId, 0 | 1 | 2>;
+  // Bloco 3: Perícias (suporta nomes customizados conforme "A Bandeira")
+  skills: Record<string, number>;
   craftSpecialty?: string; // especialidade da perícia "Ofícios & Técnica"
 
   // Bloco 4: Qualidades & Defeitos
-  qualities: CharacterQualityEntry[]; // 2 (com 1 defeito) ou 3 (com 2 defeitos)
-  flaws: CharacterFlawEntry[]; // 1 ou 2
+  qualities: CharacterQualityEntry[];
+  flaws: CharacterFlawEntry[];
 
-  // Bloco 5: Estado do Personagem (Ficha Viva)
+  // Bloco 5: Estado do Personagem (Ficha Viva - "A Bandeira")
   breathCurrent: number; // 0 a 3
   breathMax: number; // padrão 3
-  woundsCurrent?: number; // 0 a 3
-  woundsMax?: number; // padrão 3
+  woundsCurrent?: number; // 0 a 10 (Resistência)
+  woundsMax?: number; // padrão 10
+  criticalWoundsCurrent?: number; // 0 a 5 (Dano crítico)
+  defensePassive?: number;
+  defenseActive?: number;
+  energy?: number;
   inventory?: CharacterInventoryItem[];
+  weapons?: CharacterWeapon[];
   conditions: CharacterCondition[]; // máximo 3
   voiceProfile?: VoiceProfile;
 }
