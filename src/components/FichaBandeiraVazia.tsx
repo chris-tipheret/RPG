@@ -1,3 +1,5 @@
+﻿'use client';
+
 import React, { useState } from 'react';
 
 type NivelHabilidade = 1 | 2 | 3;
@@ -53,9 +55,9 @@ const criarLinhasArma = (): LinhaArma[] =>
   Array.from({ length: TOTAL_ARMAS }, () => ({ nome: '', dado: '' }));
 
 const niveis = [
-  { nome: 'Nível 1 / Aprendiz', custo: 1, bonus: +3 },
-  { nome: 'Nível 2 / Praticante', custo: 3, bonus: +6 },
-  { nome: 'Nível 3 / Mestre', custo: 7, bonus: +9 },
+  { nome: 'NÃ­vel 1 / Aprendiz', custo: 1, bonus: +3 },
+  { nome: 'NÃ­vel 2 / Praticante', custo: 3, bonus: +6 },
+  { nome: 'NÃ­vel 3 / Mestre', custo: 7, bonus: +9 },
 ];
 
 const personagensTemplate: PersonagemTemplate[] = [
@@ -63,21 +65,21 @@ const personagensTemplate: PersonagemTemplate[] = [
     nome: 'Caramuru',
     idade: 18,
     caracteristicas: ['Audaz', '', ''],
-    historico: 'Campeão da aldeia goytacá, orgulhoso de suas tradições, que acredita que por meio da união dos povos e da harmonia entre as culturas que é possível sobreviver e prosperar.',
+    historico: 'CampeÃ£o da aldeia goytacÃ¡, orgulhoso de suas tradiÃ§Ãµes, que acredita que por meio da uniÃ£o dos povos e da harmonia entre as culturas que Ã© possÃ­vel sobreviver e prosperar.',
     resistenciaMarcada: 10,
     danoCriticoMarcado: 0,
     defesa: 'passiva',
     energia: '',
     habilidades: [
-      { nome: 'Força física', nivel: 3 },
+      { nome: 'ForÃ§a fÃ­sica', nivel: 3 },
       { nome: 'Rastrear', nivel: 2 },
       { nome: 'Armas de golpe', nivel: 2 },
       { nome: 'Folclore', nivel: 1 },
       { nome: 'Fauna silvestre', nivel: 1 },
       { nome: 'Cavalgar', nivel: 1 },
-      { nome: 'Natação', nivel: 1 },
-      { nome: 'Língua portuguesa', nivel: 1 },
-      { nome: 'Língua goytacá', nivel: 1 },
+      { nome: 'NataÃ§Ã£o', nivel: 1 },
+      { nome: 'LÃ­ngua portuguesa', nivel: 1 },
+      { nome: 'LÃ­ngua goytacÃ¡', nivel: 1 },
       { nome: 'Herbalismo', nivel: 1 },
     ],
     dinheiroEBens: 'Machados de guerra / Cavalo 1 / Traje simples / Rede / Arco e 100 flechas / 200 moedas',
@@ -90,50 +92,50 @@ const personagensTemplate: PersonagemTemplate[] = [
     nome: 'Malungo d\'Angola',
     idade: 22,
     caracteristicas: ['', '', ''],
-    historico: 'Escravo liberto, pai de santo e organizador da resistência à escravidão.',
+    historico: 'Escravo liberto, pai de santo e organizador da resistÃªncia Ã  escravidÃ£o.',
     resistenciaMarcada: 10,
     danoCriticoMarcado: 0,
     defesa: 'ativa',
     energia: '20',
     habilidades: [
-      { nome: 'Ifá', nivel: 3 },
+      { nome: 'IfÃ¡', nivel: 3 },
       { nome: 'Energia negativa', nivel: 2 },
       { nome: 'Manuseio espiritual', nivel: 2 },
-      { nome: 'Saúde', nivel: 1 },
-      { nome: 'Proteção', nivel: 1 },
-      { nome: 'Língua iorubá', nivel: 1 },
-      { nome: 'Língua portuguesa', nivel: 1 },
+      { nome: 'SaÃºde', nivel: 1 },
+      { nome: 'ProteÃ§Ã£o', nivel: 1 },
+      { nome: 'LÃ­ngua iorubÃ¡', nivel: 1 },
+      { nome: 'LÃ­ngua portuguesa', nivel: 1 },
       { nome: 'Furtividade', nivel: 1 },
       { nome: 'Herbalismo', nivel: 1 },
-      { nome: 'Influência', nivel: 1 },
+      { nome: 'InfluÃªncia', nivel: 1 },
     ],
-    dinheiroEBens: '750 / adaga / roupa simples / uma rede / mochila / okink (16 nozes) / bastão iroke ifá',
+    dinheiroEBens: '750 / adaga / roupa simples / uma rede / mochila / okink (16 nozes) / bastÃ£o iroke ifÃ¡',
     armas: [
       { nome: 'Adaga (de ritual) (energia negativa)', dano: '+2' },
     ],
   },
   {
-    nome: 'Bretãs',
+    nome: 'BretÃ£s',
     idade: 20,
-    caracteristicas: ['', 'Amante da natureza — se sente muito bem na natureza e é contra qualquer destruição', 'Leal — nunca abandona um amigo'],
-    historico: 'Detectar (Boto)\nNível 1 — Funciona como o sonar dos golfinhos, embaixo d\'água eu percebo os animais marinhos, embarcações, elevações de terreno, distância entre eu e um ponto sólido.\nNível 2 — Detectar Magia (como poder nível 2 normal)',
+    caracteristicas: ['', 'Amante da natureza â€” se sente muito bem na natureza e Ã© contra qualquer destruiÃ§Ã£o', 'Leal â€” nunca abandona um amigo'],
+    historico: 'Detectar (Boto)\nNÃ­vel 1 â€” Funciona como o sonar dos golfinhos, embaixo d\'Ã¡gua eu percebo os animais marinhos, embarcaÃ§Ãµes, elevaÃ§Ãµes de terreno, distÃ¢ncia entre eu e um ponto sÃ³lido.\nNÃ­vel 2 â€” Detectar Magia (como poder nÃ­vel 2 normal)',
     resistenciaMarcada: 10,
     danoCriticoMarcado: 0,
     defesa: '',
     energia: '20',
     habilidades: [
-      { nome: 'Ifá', nivel: 3 },
+      { nome: 'IfÃ¡', nivel: 3 },
       { nome: 'Encantar', nivel: 2 },
       { nome: 'Esgrima', nivel: 2 },
       { nome: 'Detectar', nivel: 1 },
       { nome: 'Arma de Fogo', nivel: 1 },
-      { nome: 'Náutica', nivel: 1 },
-      { nome: 'Transformação (Homem-Boto)', nivel: 1 },
+      { nome: 'NÃ¡utica', nivel: 1 },
+      { nome: 'TransformaÃ§Ã£o (Homem-Boto)', nivel: 1 },
       { nome: 'Carpintaria', nivel: 1 },
       { nome: 'Acrobacia', nivel: 1 },
-      { nome: 'Português', nivel: 1 },
-      { nome: 'Goytacá', nivel: 0 },
-      { nome: 'Natação', nivel: 1 },
+      { nome: 'PortuguÃªs', nivel: 1 },
+      { nome: 'GoytacÃ¡', nivel: 0 },
+      { nome: 'NataÃ§Ã£o', nivel: 1 },
     ],
     dinheiroEBens: '',
     armas: [
@@ -145,7 +147,7 @@ const personagensTemplate: PersonagemTemplate[] = [
     nome: 'Teodoro',
     idade: 18,
     caracteristicas: ['Determinado', 'Leal', ''],
-    historico: 'Filho do Barão Vianna Leão, família rica, não concorda com a escravidão após seu amigo escravo, que lhe ensinou a língua e seus costumes, ter sido castigado até a morte pelo seu pai. Fugiu de casa e se aliou aos abolicionistas.',
+    historico: 'Filho do BarÃ£o Vianna LeÃ£o, famÃ­lia rica, nÃ£o concorda com a escravidÃ£o apÃ³s seu amigo escravo, que lhe ensinou a lÃ­ngua e seus costumes, ter sido castigado atÃ© a morte pelo seu pai. Fugiu de casa e se aliou aos abolicionistas.',
     resistenciaMarcada: 10,
     danoCriticoMarcado: 0,
     defesa: 'passiva',
@@ -156,13 +158,13 @@ const personagensTemplate: PersonagemTemplate[] = [
       { nome: 'Furtividade', nivel: 2 },
       { nome: 'Rastreamento', nivel: 1 },
       { nome: 'Comida Silvestre', nivel: 1 },
-      { nome: 'Navegação Terrestre', nivel: 1 },
-      { nome: 'Português', nivel: 1 },
-      { nome: 'Iorubá', nivel: 1 },
+      { nome: 'NavegaÃ§Ã£o Terrestre', nivel: 1 },
+      { nome: 'PortuguÃªs', nivel: 1 },
+      { nome: 'IorubÃ¡', nivel: 1 },
       { nome: 'Militar', nivel: 1 },
-      { nome: 'Força Física', nivel: 1 },
+      { nome: 'ForÃ§a FÃ­sica', nivel: 1 },
     ],
-    dinheiroEBens: 'Conjunto de roupas / Mochila / Rede de Dormir / Arcabuz / Pistola / Acessórios para arma de fogo / 198 réis / pilão / pele de onça / 10 cartazes de procurado',
+    dinheiroEBens: 'Conjunto de roupas / Mochila / Rede de Dormir / Arcabuz / Pistola / AcessÃ³rios para arma de fogo / 198 rÃ©is / pilÃ£o / pele de onÃ§a / 10 cartazes de procurado',
     armas: [
       { nome: 'Pistola', dano: '2' },
       { nome: 'Arcabuz', dano: '3' },
@@ -304,7 +306,7 @@ export default function FichaBandeiraVazia({
           </div>
         </header>
 
-        <section className="identidade" aria-label="Identificação">
+        <section className="identidade" aria-label="IdentificaÃ§Ã£o">
           <div className="linha-campo">
             <div className="caixa-escura">
               <span>Nome</span>
@@ -325,7 +327,7 @@ export default function FichaBandeiraVazia({
 
         {/* Seletor de personagem */}
         <section className="identidade" style={{ marginBottom: '16px' }}>
-          <h3 style={{ margin: '0 0 8px', textTransform: 'uppercase', fontSize: '10px', letterSpacing: '.1em', color: '#5a5a5a' }}>Personagens pré-definidos</h3>
+          <h3 style={{ margin: '0 0 8px', textTransform: 'uppercase', fontSize: '10px', letterSpacing: '.1em', color: '#5a5a5a' }}>Personagens prÃ©-definidos</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill', gap: '8px' }}>
             {personagensTemplate.map((p, i) => (
               <button
@@ -352,10 +354,10 @@ export default function FichaBandeiraVazia({
         <div className="corpo-ficha">
           <div className="coluna-esquerda">
             <section className="painel-caracteristicas">
-              <h2>Características</h2>
+              <h2>CaracterÃ­sticas</h2>
               {['1', '2', '3'].map((num) => (
                 <div key={num} className="linha-caracteristica">
-                  <span>Traço {num}</span>
+                  <span>TraÃ§o {num}</span>
                   <input
                     value={caracteristicas[num - 1]}
                     onChange={(e) =>
@@ -369,12 +371,12 @@ export default function FichaBandeiraVazia({
             </section>
 
             <section className="painel-historico">
-              <h2>Histórico</h2>
+              <h2>HistÃ³rico</h2>
               <textarea
                 rows={6}
                 value={historico}
                 onChange={(e) => setHistorico(e.target.value)}
-                aria-label="Histórico do personagem"
+                aria-label="HistÃ³rico do personagem"
               />
             </section>
 
@@ -389,7 +391,7 @@ export default function FichaBandeiraVazia({
                       {niveis.map((nivel) => (
                         <th className="cabecalho-nivel">
                           {nivel.nome.split(' / ')[0]}<br/>
-                          <small>{nivel.custo} / Bônus {nivel.bonus}</small>
+                          <small>{nivel.custo} / BÃ´nus {nivel.bonus}</small>
                         </th>
                       ))}
                     </tr>
@@ -408,7 +410,7 @@ export default function FichaBandeiraVazia({
                             <button
                               type="button"
                               className={`circulo ${linha.nivel === nivel.nivel ? 'marcado' : ''}`}
-                              aria-label={`Nível ${nivel.nivel} da habilidade ${indice + 1}`}
+                              aria-label={`NÃ­vel ${nivel.nivel} da habilidade ${indice + 1}`}
                               aria-pressed={linha.nivel === nivel.nivel}
                               onClick={() =>
                                 atualizarHabilidade(
@@ -430,40 +432,40 @@ export default function FichaBandeiraVazia({
 
           <div className="coluna-direita">
             <section className="painel-condicao">
-              <h2>Condição física</h2>
-              <div className="subtitulo">Resistência</div>
-              <div className="trilha-marcadores" aria-label="Resistência">
+              <h2>CondiÃ§Ã£o fÃ­sica</h2>
+              <div className="subtitulo">ResistÃªncia</div>
+              <div className="trilha-marcadores" aria-label="ResistÃªncia">
                 {resistencia.map((marcado, indice) => (
                   <button
                     type="button"
                     key={indice}
                     className={`circulo ${marcado ? 'marcado' : ''}`}
-                    aria-label={`Resistência ${indice + 1}`}
+                    aria-label={`ResistÃªncia ${indice + 1}`}
                     aria-pressed={marcado}
                     onClick={() => alternarMarcador(resistencia, setResistencia, indice)}
                   />
                 ))}
               </div>
-              <div className="subtitulo espaco-topo">Dano crítico</div>
-              <div className="trilha-marcadores curta" aria-label="Dano crítico">
+              <div className="subtitulo espaco-topo">Dano crÃ­tico</div>
+              <div className="trilha-marcadores curta" aria-label="Dano crÃ­tico">
                 {danoCritico.map((marcado, indice) => (
                   <button
                     type="button"
                     key={indice}
                     className={`circulo ${marcado ? 'marcado' : ''}`}
-                    aria-label={`Dano crítico ${indice + 1}`}
+                    aria-label={`Dano crÃ­tico ${indice + 1}`}
                     aria-pressed={marcado}
                     onClick={() => alternarMarcador(danoCritico, setDanoCritico, indice)}
                   />
                 ))}
               </div>
               <label className="campo anotacoes">
-                <span>Anotações:</span>
+                <span>AnotaÃ§Ãµes:</span>
                 <textarea
                   rows={3}
                   value={historico}
                   onChange={(e) => setHistorico(e.target.value)}
-                  aria-label="Anotações do personagem"
+                  aria-label="AnotaÃ§Ãµes do personagem"
                 />
               </label>
             </section>
@@ -516,7 +518,7 @@ export default function FichaBandeiraVazia({
                 <span>Roupas:</span>
                 <input type="text" placeholder="traje" />
                 <span>Itens:</span>
-                <input type="text" placeholder="poção" />
+                <input type="text" placeholder="poÃ§Ã£o" />
               </div>
             </section>
 
