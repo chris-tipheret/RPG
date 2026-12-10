@@ -29,11 +29,7 @@ export default function CharacterSheet({
   titulo = 'Ficha de Personagem',
 }: CharacterSheetProps) {
   if (!character) {
-    return (
-      <main className="ficha-page">
-        <p>Carregando ficha...</p>
-      </main>
-    );
+    return null;
   }
 
   const [nome, setNome] = useState(character.name);
@@ -131,70 +127,148 @@ export default function CharacterSheet({
   };
 
   return (
-    <main className="ficha-page">
-      <form className="ficha" onSubmit={enviarFicha}>
-        <header className="cabecalho">
-          <div className="titulo-bloco">
-            <h1>{titulo}</h1>
-            <p>Documento de personagem • ANANSI</p>
+    <main className="min-h-screen bg-gray-900 text-gray-100">
+      <form className="max-w-2xl mx-auto p-6 space-y-6">
+        <div className="bg-gray-200 text-gray-900 p-6 rounded-xl shadow-xl">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h1 className="text-2xl font-bold uppercase tracking-wider">{titulo}</h1>
+              <p className="text-sm text-gray-500">Documento de personagem • ANANSI</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-full bg-gray-300 text-gray-600 text-xs font-bold">A</span>
+              <span className="text-gray-400 text-xs">ANANSI</span>
+            </div>
           </div>
-          <div className="marca" aria-label="ANANSI">
-            <span className="marca-simbolo" aria-hidden="true">✦</span>
-            <span>ANANSI</span>
-            <small>Teia de Crônicas</small>
-          </div>
-        </header>
 
-        <section className="identidade grade-identidade">
-          <label className="campo nome-campo">
-            <span>Nome</span>
-            <input value={nome} onChange={(e) => setNome(e.target.value)} />
-          </label>
-          <label className="campo idade-campo">
-            <span>Histórico</span>
-            <input
-              value={historico}
-              onChange={(e) => setHistorico(e.target.value)}
-            />
-          </label>
-        </section>
-
-        <div className="corpo-ficha">
-          <div className="coluna-principal">
-            <section className="painel historico-painel">
-              <h2>Histórico</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-500 mb-1">
+                Nome
+              </label>
+              <input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-500 mb-1">
+                Histórico
+              </label>
               <textarea
-                rows={5}
+                rows={4}
                 value={historico}
                 onChange={(e) => setHistorico(e.target.value)}
-                aria-label="Histórico do personagem"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary resize-y"
               />
-            </section>
+            </div>
           </div>
 
-          <aside className="coluna-lateral">
-            <section className="painel">
-              <h2>Informações</h2>
-              <p>Personagem: {nome}</p>
-              <p>Conceito: {historico || 'Não informado'}</p>
-            </section>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Resistência</h2>
+              <div className="space-y-1">
+                {resistencia.map((marcado, indice) => (
+                  <button
+                    key={indice}
+                    className="w-2 h-2 rounded-full bg-gray-200 border border-gray-400 hover:bg-gray-300 transition-colors"
+                    aria-label={`Resistência ${indice + 1}`}
+                    aria-pressed={marcado}
+                    onClick={() => alternarMarcador(resistencia, setResistencia, indice)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div>
+              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Dano Crítico</h2>
+              <div className="space-y-1">
+                {danoCritico.map((marcado, indice) => (
+                  <button
+                    key={indice}
+                    className="w-2 h-2 rounded-full bg-gray-200 border border-gray-400 hover:bg-gray-300 transition-colors"
+                    aria-label={`Dano crítico ${indice + 1}`}
+                    aria-pressed={marcado}
+                    onClick={() => alternarMarcador(danoCritico, setDanoCritico, indice)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div>
+              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Defesa</h2>
+              <div className="flex space-x-2">
+                <label>
+                  <input
+                    type="radio"
+                    name="defesa"
+                    checked={defesa === 'passiva'}
+                    className="w-4 h-4 rounded bg-gray-200 border border-gray-400 focus:ring-2 focus:ring-primary"
+                    onChange={() => setDefesa('passiva')}
+                  />
+                  <span className="ml-2 text-sm">Passiva</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="defesa"
+                    checked={defesa === 'ativa'}
+                    className="w-4 h-4 rounded bg-gray-200 border border-gray-400 focus:ring-2 focus:ring-primary"
+                    onChange={() => setDefesa('ativa')}
+                  />
+                  <span className="ml-2 text-sm">Ativa</span>
+                </label>
+              </div>
+            </div>
+          </div>
 
-            <section className="painel bens-painel">
-              <h2>Informações Adicionais</h2>
-              <p>Salvo no histórico acima.</p>
-            </section>
+          <div>
+            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Energia</h2>
+            <p className="text-gray-300">{energia}</p>
+          </div>
 
-            <section className="painel armas-painel">
-              <h2>Armas</h2>
-              <p>Consulte o personagem completo.</p>
-            </section>
-          </aside>
+          <div>
+            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Dinheiro e Bens</h2>
+            <textarea
+              rows={3}
+              value={dinheiroEBens}
+              onChange={(e) => setDinheiroEBens(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md resize-y"
+            />
+          </div>
+
+          <div>
+            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Armas</h2>
+            <div className="space-y-2">
+              {armas.map((arma, indice) => (
+                <div key={indice} className="border rounded p-2">
+                  <div className="flex justify-between text-xs">
+                    <span>Nome</span>
+                    <span>Dano</span>
+                  </div>
+                  <input
+                    value={arma.nome}
+                    onChange={(e) => atualizarArma(indice, 'nome', e.target.value)}
+                    className="w-full px-1 border-none focus:outline-none"
+                  />
+                  <input
+                    value={arma.dano}
+                    onChange={(e) => atualizarArma(indice, 'dano', e.target.value)}
+                    className="w-full px-1 border-none focus:outline-none text-sm"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <footer className="rodape">
-          <span>Ficha de personagem ANANSI.</span>
-          <button type="submit">Salvar</button>
-        </footer>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            className="px-6 py-2 bg-primary text-white font-medium rounded-md hover:bg-primary/90 transition-colors"
+          >
+            Salvar Ficha
+          </button>
+        </div>
       </form>
     </main>
   );
