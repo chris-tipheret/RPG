@@ -1392,7 +1392,7 @@ export default function ChronicleRoomPage() {
             {activeCharacter ? (
               <CharacterSheet
                 character={activeCharacter}
-                repo={repo}
+                repo={repo as any}
                 titulo="Ficha do Personagem"
               />
             ) : (
