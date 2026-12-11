@@ -1490,8 +1490,16 @@ export default function ChronicleRoomPage() {
               <FichaBandeiraVazia
                 key={displayedFichaCharacter.id}
                 characterKey={displayedFichaCharacter.id}
+                chronicleName={campaign.title}
                 initialData={characterToFichaBandeira(displayedFichaCharacter)}
                 onSave={(ficha) => handleSaveFichaBandeira(displayedFichaCharacter, ficha)}
+                onSkillClick={(skillName, _level, bonus) => {
+                  setDicePrefill({
+                    intent: skillName,
+                    situationalMod: bonus,
+                  });
+                  setShowDiceModal(true);
+                }}
                 isSaving={isSavingFicha}
                 saveStatus={fichaSaveStatus}
                 saveError={fichaSaveError}

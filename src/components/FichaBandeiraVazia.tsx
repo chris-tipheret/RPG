@@ -34,6 +34,8 @@ type FichaBandeiraVaziaProps = {
   initialData?: Partial<DadosFichaBandeira> | null;
   characterKey?: string;
   onSave?: (ficha: DadosFichaBandeira) => Promise<void> | void;
+  onSkillClick?: (skillName: string, level: NivelHabilidade | null, bonus: number) => void;
+  chronicleName?: string;
   titulo?: string;
   readOnly?: boolean;
   isSaving?: boolean;
@@ -56,6 +58,8 @@ export default function FichaBandeiraVazia({
   initialData,
   characterKey,
   onSave,
+  onSkillClick,
+  chronicleName,
   titulo = 'Ficha de Personagem',
   readOnly = false,
   isSaving = false,
@@ -186,11 +190,11 @@ export default function FichaBandeiraVazia({
         <header className="cabecalho">
           <div className="titulo-bloco">
             <h1>{titulo}</h1>
-            <p>Documento de personagem • A Bandeira</p>
+            <p>Documento de personagem • {chronicleName || 'Crônica'}</p>
           </div>
-          <div className="marca" aria-label="A Bandeira">
+          <div className="marca" aria-label={chronicleName || 'Crônica'}>
             <span className="marca-simbolo" aria-hidden="true">✦</span>
-            <span>A Bandeira</span>
+            <span>{chronicleName || 'Crônica'}</span>
             <small>Élan e Aura</small>
           </div>
         </header>
@@ -265,11 +269,27 @@ export default function FichaBandeiraVazia({
                     {habilidades.map((linha, indice) => (
                       <tr key={indice}>
                         <td>
-                          <input
-                            value={linha.nome}
-                            onChange={(e) => atualizarHabilidade(indice, 'nome', e.target.value)}
-                            aria-label={`Nome da habilidade ${indice + 1}`}
-                          />
+                          <div className="habilidade-celula">
+                            <input
+                              value={linha.nome}
+                              onChange={(e) => atualizarHabilidade(indice, 'nome', e.target.value)}
+                              aria-label={`Nome da habilidade ${indice + 1}`}
+                            />
+                            {onSkillClick && linha.nome.trim() && (
+                              <button
+                                type="button"
+                                className="btn-rolar-habilidade"
+                                title={`Rolar 3d6 com ${linha.nome.trim()}`}
+                                onClick={() => {
+                                  const bonus =
+                                    linha.nivel === 3 ? 9 : linha.nivel === 2 ? 6 : linha.nivel === 1 ? 3 : 0;
+                                  onSkillClick(linha.nome.trim(), linha.nivel, bonus);
+                                }}
+                              >
+                                3d6 {linha.nivel ? `+${linha.nivel === 3 ? 9 : linha.nivel === 2 ? 6 : 3}` : '+0'}
+                              </button>
+                            )}
+                          </div>
                         </td>
                         {[1, 2, 3].map((nivel) => (
                           <td className="celula-nivel" key={nivel}>
@@ -445,6 +465,9 @@ export default function FichaBandeiraVazia({
         th:first-child { width: 46%; text-align: left; }
         td { height: 27px; }
         td input { width: 100%; border: 0; outline: 0; background: transparent; color: inherit; font: 12px Georgia, serif; }
+        .habilidade-celula { display: flex; align-items: center; gap: 4px; }
+        .btn-rolar-habilidade { flex-shrink: 0; padding: 2px 6px; border: 1px solid #211d18; border-radius: 4px; background: #211d18; color: #f8f4e9; font: 700 10px Arial, sans-serif; cursor: pointer; }
+        .btn-rolar-habilidade:hover { background: #42392e; }
         .celula-nivel { text-align: center; }
         .circulo { display: inline-block; width: 15px; height: 15px; padding: 0; border: 1.3px solid #211d18; border-radius: 50%; background: #f8f4e9; vertical-align: middle; cursor: pointer; }
         .circulo.marcado { background: #211d18; box-shadow: inset 0 0 0 3px #f8f4e9; }
