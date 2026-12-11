@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Campaign, HistoricalEraPresetId } from '@/types/game';
+import { Campaign, CampaignMemberInfo, HistoricalEraPresetId, PlayerProfile } from '@/types/game';
+import { PlayerProfileModal } from '@/components/profile/PlayerProfileModal';
 import { DEMO_CAMPAIGN_ID } from '@/lib/repository/seedData';
 import { getRepository, isSupabaseConfigured, SupabaseRepository } from '@/lib/repository';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
@@ -59,6 +60,11 @@ export default function LobbyPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [playerProfile, setPlayerProfile] = useState<PlayerProfile | null>(null);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [membershipMap, setMembershipMap] = useState<Record<string, CampaignMemberInfo | null>>({});
+  const [requestingCampaignId, setRequestingCampaignId] = useState<string | null>(null);
+  const [requestNote, setRequestNote] = useState('');
   const [localUserName, setLocalUserName] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -83,6 +89,16 @@ export default function LobbyPage() {
     try {
       const list = await repo.getMyCampaigns();
       setMyCampaigns(list);
+      if (repo.getMyPlayerProfile) {
+        const prof = await repo.getMyPlayerProfile();
+        setPlayerProfile(prof);
+      }
+      if (repo.getMyCampaignMembership && list.length > 0) {
+        const entries = await Promise.all(
+          list.map(async (c) => [c.id, await repo.getMyCampaignMembership!(c.id)] as const)
+        );
+        setMembershipMap(Object.fromEntries(entries));
+      }
     } catch (err) {
       setCampaignsError(
         err instanceof Error ? err.message : 'Erro ao carregar suas crônicas.'
@@ -291,8 +307,15 @@ export default function LobbyPage() {
             <div className="flex items-center gap-2 bg-obsidian-900 border border-emerald-600/40 px-3 py-1.5 rounded-full text-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
               <span className="text-parchment-200 max-w-[130px] truncate font-sans">
-                {userEmail || localUserName}
+                {playerProfile?.displayName || userEmail || localUserName}
               </span>
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(true)}
+                className="text-gold-300 hover:text-gold-200 font-serif font-semibold pl-1 border-l border-obsidian-700"
+              >
+                Meu Perfil
+              </button>
               <button
                 type="button"
                 onClick={async () => {
@@ -420,15 +443,56 @@ export default function LobbyPage() {
                   placeholder="seu@email.com"
                   className="bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-2 text-xs text-parchment-100 focus:outline-none"
                 />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Senha (mín. 6 caracteres)"
-                  className="bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-2 text-xs text-parchment-100 focus:outline-none"
-                />
+                <div className="space-y-1">
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Senha (mín. 6 caracteres)"
+                    className="w-full bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-2 text-xs text-parchment-100 focus:outline-none"
+                  />
+                  {!isSignUpMode && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={isLoggingIn}
+                        onClick={async () => {
+                          if (!loginEmail.trim()) {
+                            setLoginError('Informe seu e-mail ao lado para receber o link de redefinição de senha.');
+                            setLoginInfo('');
+                            return;
+                          }
+                          setIsLoggingIn(true);
+                          setLoginError('');
+                          setLoginInfo('');
+                          try {
+                            const supabase = getBrowserSupabaseClient();
+                            const { error } = await supabase.auth.resetPasswordForEmail(
+                              loginEmail.trim(),
+                              {
+                                redirectTo: `${window.location.origin}/auth/callback?next=/redefinir-senha`,
+                              }
+                            );
+                            if (error) {
+                              setLoginError(error.message);
+                            } else {
+                              setLoginInfo('Enviamos um link de redefinição de senha para o seu e-mail.');
+                            }
+                          } catch {
+                            setLoginError('Erro ao enviar link de redefinição.');
+                          } finally {
+                            setIsLoggingIn(false);
+                          }
+                        }}
+                        className="text-[11px] font-serif text-gold-400 hover:text-gold-300 underline-offset-2 hover:underline disabled:opacity-50"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="submit"
                   disabled={isLoggingIn || !loginEmail.trim() || loginPassword.length < 6}
@@ -647,39 +711,115 @@ export default function LobbyPage() {
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={openingId === camp.id}
-                              onClick={async () => {
-                                setOpeningId(camp.id);
-                                try {
-                                  if (supabaseEnabled) {
-                                    const supaRepo = repo as SupabaseRepository;
-                                    await supaRepo.joinCampaignAsPlayer(
-                                      camp.id,
-                                      userEmail || 'Viajante',
-                                      camp.inviteCode
+                          {(() => {
+                            const membership = membershipMap[camp.id];
+                            if (supabaseEnabled && userEmail && membership?.status === 'pending') {
+                              return (
+                                <div className="flex-1 py-2 px-3 bg-amber-950/60 border border-amber-600/50 text-amber-200 font-serif text-xs rounded-xl text-center">
+                                  Aguardando aprovação do Mestre
+                                </div>
+                              );
+                            }
+                            if (supabaseEnabled && userEmail && membership?.status === 'rejected') {
+                              return (
+                                <div className="flex-1 py-2 px-3 bg-crimson-950/60 border border-crimson-700/50 text-crimson-200 font-serif text-xs rounded-xl text-center">
+                                  Pedido recusado
+                                </div>
+                              );
+                            }
+                            if (supabaseEnabled && userEmail && !membership) {
+                              if (requestingCampaignId === camp.id) {
+                                return (
+                                  <div className="flex-1 space-y-2">
+                                    <input
+                                      type="text"
+                                      value={requestNote}
+                                      onChange={(e) => setRequestNote(e.target.value)}
+                                      placeholder="Mensagem opcional ao Mestre..."
+                                      className="w-full bg-obsidian-850 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-xs text-parchment-100"
+                                    />
+                                    <div className="flex gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          if (!repo.requestCampaignJoin) return;
+                                          setOpeningId(camp.id);
+                                          try {
+                                            const m = await repo.requestCampaignJoin(camp.id, requestNote);
+                                            setMembershipMap((prev) => ({ ...prev, [camp.id]: m }));
+                                            setRequestingCampaignId(null);
+                                            setRequestNote('');
+                                          } catch (err) {
+                                            setCampaignsError(err instanceof Error ? err.message : 'Erro ao solicitar entrada.');
+                                          } finally {
+                                            setOpeningId(null);
+                                          }
+                                        }}
+                                        disabled={openingId === camp.id}
+                                        className="flex-1 py-1.5 bg-gold-500 text-obsidian-950 font-serif font-bold text-xs rounded-lg"
+                                      >
+                                        {openingId === camp.id ? 'Enviando...' : 'Enviar Pedido'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRequestingCampaignId(null);
+                                          setRequestNote('');
+                                        }}
+                                        className="px-2.5 py-1.5 bg-obsidian-800 text-parchment-300 text-xs rounded-lg"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setRequestingCampaignId(camp.id)}
+                                  className="flex-1 py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-500/50 text-gold-300 font-serif font-bold text-xs rounded-xl transition-colors"
+                                >
+                                  Pedir permissão para jogar
+                                </button>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                disabled={openingId === camp.id}
+                                onClick={async () => {
+                                  setOpeningId(camp.id);
+                                  try {
+                                    if (supabaseEnabled && !membership) {
+                                      const supaRepo = repo as SupabaseRepository;
+                                      await supaRepo.joinCampaignAsPlayer(
+                                        camp.id,
+                                        userEmail || 'Viajante',
+                                        camp.inviteCode
+                                      );
+                                    }
+                                    router.push(`/cronica/${camp.id}`);
+                                  } catch (err) {
+                                    setCampaignsError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Erro ao entrar na crônica.'
                                     );
+                                    setOpeningId(null);
                                   }
-                                  router.push(`/cronica/${camp.id}`);
-                                } catch (err) {
-                                  setCampaignsError(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Erro ao entrar na crônica.'
-                                  );
-                                  setOpeningId(null);
-                                }
-                              }}
-                              className="flex-1 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
-                            >
-                              {openingId === camp.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Play className="w-3.5 h-3.5 fill-obsidian-950" />
-                              )}
-                              <span>{openingId === camp.id ? 'Entrando...' : 'Abrir Mesa'}</span>
-                            </button>
+                                }}
+                                className="flex-1 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                              >
+                                {openingId === camp.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5 fill-obsidian-950" />
+                                )}
+                                <span>{openingId === camp.id ? 'Entrando...' : 'Abrir Mesa'}</span>
+                              </button>
+                            );
+                          })()}
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(camp.id)}
@@ -1043,6 +1183,16 @@ export default function LobbyPage() {
           </div>
         </div>
       )}
+      <PlayerProfileModal
+        isOpen={isProfileModalOpen}
+        onClose={() => setIsProfileModalOpen(false)}
+        initialProfile={playerProfile}
+        onSave={async (profile) => {
+          if (!repo.upsertMyPlayerProfile) return;
+          const saved = await repo.upsertMyPlayerProfile(profile);
+          setPlayerProfile(saved);
+        }}
+      />
     </main>
   );
 }

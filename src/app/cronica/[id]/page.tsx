@@ -39,7 +39,7 @@ import { DiceRoller3d6Modal, DiceRollPrefill } from '@/components/scene/DiceRoll
 import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
 import { RecapModal } from '@/components/scene/RecapModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
-import CharacterSheet from '@/components/character/CharacterSheet';
+import FichaBandeiraVazia, { type DadosFichaBandeira } from '@/components/FichaBandeiraVazia';
 import { CharacterWizard } from '@/components/character/CharacterWizard';
 import { LiveSheetPanel } from '@/components/character/LiveSheetPanel';
 import { CodexGrid } from '@/components/codex/CodexGrid';
@@ -365,7 +365,76 @@ export default function ChronicleRoomPage() {
   }, [campaignId, chapter?.id, refreshSnapshot, repo]);
 
   // Personagem ativo baseado na sessão atual
+  const [gmSelectedCharacterId, setGmSelectedCharacterId] = useState<string>('');
+  const [isSavingFicha, setIsSavingFicha] = useState(false);
+  const [fichaSaveStatus, setFichaSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
+  const [fichaSaveError, setFichaSaveError] = useState<string | null>(null);
+
   const activeCharacter = characters.find((c) => c.id === activeSession.characterId);
+  const displayedFichaCharacter =
+    activeSession.role === 'gm'
+      ? characters.find((c) => c.id === gmSelectedCharacterId) ?? activeCharacter ?? characters[0]
+      : activeCharacter ?? characters.find((c) => c.playerId === activeSession.playerId);
+
+  const characterToFichaBandeira = (char: Character): Partial<DadosFichaBandeira> => {
+    const savedEntry = char.inventory?.find((item) => item.id === '__ficha_bandeira__');
+    if (savedEntry?.note) {
+      try {
+        return JSON.parse(savedEntry.note) as Partial<DadosFichaBandeira>;
+      } catch {
+        // Fallback para campos padrão se o JSON estiver inválido
+      }
+    }
+    return {
+      nome: char.name ?? '',
+      idade: char.age ?? null,
+      caracteristicas: [char.eventBond ?? '', '', ''],
+      historico: char.historicalConcept ?? '',
+      resistenciaMarcada: char.breathCurrent ?? 0,
+      danoCriticoMarcado: char.woundsCurrent ?? 0,
+      defesa: '',
+      energia: '',
+      pontosAGastar: '',
+      habilidades: [],
+      dinheiroEBens: '',
+      armas: [],
+    };
+  };
+
+  const handleSaveFichaBandeira = async (targetChar: Character, ficha: DadosFichaBandeira) => {
+    setIsSavingFicha(true);
+    setFichaSaveStatus('idle');
+    setFichaSaveError(null);
+    try {
+      const otherInventory = (targetChar.inventory ?? []).filter(
+        (item) => item.id !== '__ficha_bandeira__'
+      );
+      const updated = await repo.updateCharacter(targetChar.id, {
+        name: ficha.nome || targetChar.name,
+        age: ficha.idade ?? targetChar.age,
+        historicalConcept: ficha.historico,
+        breathCurrent: ficha.resistenciaMarcada,
+        woundsCurrent: ficha.danoCriticoMarcado,
+        inventory: [
+          ...otherInventory,
+          {
+            id: '__ficha_bandeira__',
+            name: '__ficha_bandeira__',
+            category: 'documento' as NonNullable<Character['inventory']>[number]['category'],
+            quantity: 1,
+            note: JSON.stringify(ficha),
+          },
+        ],
+      });
+      setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setFichaSaveStatus('saved');
+    } catch (err) {
+      setFichaSaveStatus('error');
+      setFichaSaveError(err instanceof Error ? err.message : 'Erro ao salvar ficha');
+    } finally {
+      setIsSavingFicha(false);
+    }
+  };
 
   // Quantidade de pistas no bolso do personagem ativo que ainda não estão no mural
   const pocketUnreadCount = clues.filter(
@@ -1389,11 +1458,44 @@ export default function ChronicleRoomPage() {
               </button>
             </div>
 
-            {activeCharacter ? (
-              <CharacterSheet
-                character={activeCharacter}
-                repo={repo as any}
-                titulo="Ficha do Personagem"
+            {activeSession.role === 'gm' && characters.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 bg-obsidian-900/80 border border-obsidian-750 p-3 rounded-xl">
+                <span className="text-xs font-serif text-parchment-300 mr-1">
+                  Ficha em visualização (Mestre):
+                </span>
+                {characters.map((char) => {
+                  const isSelected = displayedFichaCharacter?.id === char.id;
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      onClick={() => {
+                        setGmSelectedCharacterId(char.id);
+                        setFichaSaveStatus('idle');
+                      }}
+                      className={`px-3 py-1 rounded-lg text-xs font-serif transition-colors border ${
+                        isSelected
+                          ? 'bg-gold-600/20 border-gold-500 text-gold-300 font-semibold'
+                          : 'bg-obsidian-850 border-obsidian-700 text-parchment-300 hover:border-obsidian-500'
+                      }`}
+                    >
+                      {char.name} ({char.playerName})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {displayedFichaCharacter ? (
+              <FichaBandeiraVazia
+                key={displayedFichaCharacter.id}
+                characterKey={displayedFichaCharacter.id}
+                initialData={characterToFichaBandeira(displayedFichaCharacter)}
+                onSave={(ficha) => handleSaveFichaBandeira(displayedFichaCharacter, ficha)}
+                isSaving={isSavingFicha}
+                saveStatus={fichaSaveStatus}
+                saveError={fichaSaveError}
+                titulo={`Ficha de ${displayedFichaCharacter.name}`}
               />
             ) : (
               <div className="bg-obsidian-900 border border-obsidian-750 p-6 rounded-2xl text-center space-y-3">
@@ -1685,6 +1787,11 @@ export default function ChronicleRoomPage() {
         onUpdateMemberRole={
           repo.updateCampaignMemberRole
             ? (userId, role) => repo.updateCampaignMemberRole!(campaign.id, userId, role)
+            : undefined
+        }
+        onUpdateMemberStatus={
+          repo.updateCampaignMemberStatus
+            ? (userId, status) => repo.updateCampaignMemberStatus!(campaign.id, userId, status)
             : undefined
         }
         onTransferLeadGm={

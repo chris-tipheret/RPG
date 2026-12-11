@@ -30,8 +30,10 @@ function LoginContent() {
 
   const [authMode, setAuthMode] = useState<'password' | 'magic'>('password');
   const [isSignUp, setIsSignUp] = useState(false);
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [magicSent, setMagicSent] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -115,6 +117,36 @@ function LoginContent() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    if (!supabaseEnabled || isSending) return;
+    if (!email.trim()) {
+      setErrorMsg('Informe seu e-mail acima para receber o link de redefinição de senha.');
+      setInfoMsg('');
+      return;
+    }
+
+    setIsSending(true);
+    setErrorMsg('');
+    setInfoMsg('');
+    try {
+      const supabase = getBrowserSupabaseClient();
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/callback?next=/redefinir-senha`,
+      });
+      if (error) {
+        setErrorMsg(translateAuthError(error.message));
+      } else {
+        setInfoMsg('Enviamos um link de redefinição de senha para o seu e-mail.');
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? translateAuthError(err.message) : 'Erro ao solicitar redefinição.'
+      );
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   const handlePasswordAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password || !supabaseEnabled || isSending) return;
@@ -126,13 +158,26 @@ function LoginContent() {
       savePostLoginRedirect(safeNext);
       const supabase = getBrowserSupabaseClient();
       if (isSignUp) {
+        if (!displayName.trim()) {
+          setErrorMsg('Informe seu nome de exibição para criar a conta.');
+          setIsSending(false);
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMsg('As senhas não conferem.');
+          setIsSending(false);
+          return;
+        }
         const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
           safeNext
         )}`;
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: redirectTo },
+          options: {
+            emailRedirectTo: redirectTo,
+            data: { display_name: displayName.trim() },
+          },
         });
         if (error) {
           setErrorMsg(translateAuthError(error.message));
@@ -256,6 +301,22 @@ function LoginContent() {
                   </div>
                 </div>
 
+                {isSignUp && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-serif text-parchment-200">
+                      Nome de Exibição
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Como os jogadores verão você"
+                      className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl px-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <label className="block text-xs font-serif text-parchment-200">
                     Senha (mínimo 6 caracteres)
@@ -272,7 +333,39 @@ function LoginContent() {
                       className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
                     />
                   </div>
+                  {!isSignUp && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleForgotPassword}
+                        disabled={isSending}
+                        className="text-[11px] font-serif text-gold-400 hover:text-gold-300 underline-offset-2 hover:underline disabled:opacity-50"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {isSignUp && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-serif text-parchment-200">
+                      Confirmar Senha
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-gold-500/70 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="••••••"
+                        className="w-full bg-obsidian-850 border border-obsidian-600 focus:border-gold-500 rounded-xl pl-9 pr-3 py-2.5 text-sm text-parchment-100 placeholder-parchment-300/40 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {errorMsg && (
                   <div className="bg-crimson-950/70 border border-crimson-700/70 rounded-xl p-2.5 flex items-start gap-2 text-xs text-red-200">

@@ -184,11 +184,26 @@ export interface CampaignSettings {
   customInventoryPresets?: CustomInventoryPreset[];
 }
 
+export type CampaignMemberStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PlayerProfile {
+  userId: string;
+  displayName: string;
+  avatarUrl?: string;
+  bio: string;
+  playstyleTags: string[];
+  openToTables: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface CampaignMemberInfo {
   userId: string;
   role: RoleType;
   displayName: string;
   isLeadGm: boolean;
+  status?: CampaignMemberStatus;
+  requestNote?: string;
 }
 
 export interface Campaign {

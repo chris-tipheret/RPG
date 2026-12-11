@@ -11,6 +11,8 @@ import {
   OffGameMessage,
   CampaignNpc,
   CampaignMemberInfo,
+  CampaignMemberStatus,
+  PlayerProfile,
   RoleType,
 } from '@/types/game';
 
@@ -97,12 +99,24 @@ export interface IChronicleRepository {
 
   // Membros e Co-Mestres
   getCampaignMembers?(campaignId: string): Promise<CampaignMemberInfo[]>;
+  getMyCampaignMembership?(campaignId: string): Promise<CampaignMemberInfo | null>;
+  requestCampaignJoin?(campaignId: string, requestNote?: string): Promise<CampaignMemberInfo>;
+  updateCampaignMemberStatus?(
+    campaignId: string,
+    userId: string,
+    status: CampaignMemberStatus
+  ): Promise<void>;
   updateCampaignMemberRole?(
     campaignId: string,
     userId: string,
     role: RoleType
   ): Promise<void>;
   transferLeadGm?(campaignId: string, newLeadUserId: string): Promise<void>;
+
+  // Perfis de Jogador
+  getMyPlayerProfile?(): Promise<PlayerProfile | null>;
+  upsertMyPlayerProfile?(profile: Partial<PlayerProfile>): Promise<PlayerProfile>;
+  getPlayerProfilesByIds?(userIds: string[]): Promise<PlayerProfile[]>;
 
   // Utilitário de demonstração
   resetDemoData(): Promise<void>;

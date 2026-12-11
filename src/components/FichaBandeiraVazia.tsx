@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 type NivelHabilidade = 1 | 2 | 3;
 type Defesa = 'passiva' | 'ativa' | '';
@@ -31,8 +31,14 @@ export type DadosFichaBandeira = {
 };
 
 type FichaBandeiraVaziaProps = {
-  onSave?: (ficha: DadosFichaBandeira) => void;
+  initialData?: Partial<DadosFichaBandeira> | null;
+  characterKey?: string;
+  onSave?: (ficha: DadosFichaBandeira) => Promise<void> | void;
   titulo?: string;
+  readOnly?: boolean;
+  isSaving?: boolean;
+  saveStatus?: 'idle' | 'saved' | 'error';
+  saveError?: string | null;
 };
 
 const TOTAL_RESISTENCIA = 20;
@@ -47,27 +53,83 @@ const criarLinhasArma = (): LinhaArma[] =>
   Array.from({ length: TOTAL_ARMAS }, () => ({ nome: '', dano: '' }));
 
 export default function FichaBandeiraVazia({
+  initialData,
+  characterKey,
   onSave,
   titulo = 'Ficha de Personagem',
+  readOnly = false,
+  isSaving = false,
+  saveStatus = 'idle',
+  saveError = null,
 }: FichaBandeiraVaziaProps) {
-  const [nome, setNome] = useState('');
-  const [idade, setIdade] = useState('');
-  const [caracteristicas, setCaracteristicas] = useState(['', '', '']);
-  const [historico, setHistorico] = useState('');
-  const [resistencia, setResistencia] = useState<boolean[]>(
-    Array(TOTAL_RESISTENCIA).fill(false)
+  const [nome, setNome] = useState(initialData?.nome ?? '');
+  const [idade, setIdade] = useState(
+    initialData?.idade !== null && initialData?.idade !== undefined ? String(initialData.idade) : ''
   );
-  const [danoCritico, setDanoCritico] = useState<boolean[]>(
-    Array(TOTAL_DANO_CRITICO).fill(false)
-  );
-  const [defesa, setDefesa] = useState<Defesa>('');
-  const [energia, setEnergia] = useState('');
-  const [pontosAGastar, setPontosAGastar] = useState('');
-  const [habilidades, setHabilidades] = useState<LinhaHabilidade[]>(
-    criarLinhasHabilidade
-  );
-  const [dinheiroEBens, setDinheiroEBens] = useState('');
-  const [armas, setArmas] = useState<LinhaArma[]>(criarLinhasArma);
+  const [caracteristicas, setCaracteristicas] = useState(() => {
+    const base = initialData?.caracteristicas ?? [];
+    return [base[0] ?? '', base[1] ?? '', base[2] ?? ''];
+  });
+  const [historico, setHistorico] = useState(initialData?.historico ?? '');
+  const [resistencia, setResistencia] = useState<boolean[]>(() => {
+    const marcadas = initialData?.resistenciaMarcada ?? 0;
+    return Array.from({ length: TOTAL_RESISTENCIA }, (_, i) => i < marcadas);
+  });
+  const [danoCritico, setDanoCritico] = useState<boolean[]>(() => {
+    const marcadas = initialData?.danoCriticoMarcado ?? 0;
+    return Array.from({ length: TOTAL_DANO_CRITICO }, (_, i) => i < marcadas);
+  });
+  const [defesa, setDefesa] = useState<Defesa>(initialData?.defesa ?? '');
+  const [energia, setEnergia] = useState(initialData?.energia ?? '');
+  const [pontosAGastar, setPontosAGastar] = useState(initialData?.pontosAGastar ?? '');
+  const [habilidades, setHabilidades] = useState<LinhaHabilidade[]>(() => {
+    const base = criarLinhasHabilidade();
+    (initialData?.habilidades ?? []).forEach((h, i) => {
+      if (i < base.length) base[i] = { nome: h.nome ?? '', nivel: h.nivel ?? null };
+    });
+    return base;
+  });
+  const [dinheiroEBens, setDinheiroEBens] = useState(initialData?.dinheiroEBens ?? '');
+  const [armas, setArmas] = useState<LinhaArma[]>(() => {
+    const base = criarLinhasArma();
+    (initialData?.armas ?? []).forEach((a, i) => {
+      if (i < base.length) base[i] = { nome: a.nome ?? '', dano: a.dano ?? '' };
+    });
+    return base;
+  });
+
+  const lastSyncedKeyRef = useRef<string | undefined>(characterKey);
+
+  useEffect(() => {
+    if (characterKey === undefined || characterKey === lastSyncedKeyRef.current) return;
+    lastSyncedKeyRef.current = characterKey;
+
+    setNome(initialData?.nome ?? '');
+    setIdade(
+      initialData?.idade !== null && initialData?.idade !== undefined ? String(initialData.idade) : ''
+    );
+    const baseCarac = initialData?.caracteristicas ?? [];
+    setCaracteristicas([baseCarac[0] ?? '', baseCarac[1] ?? '', baseCarac[2] ?? '']);
+    setHistorico(initialData?.historico ?? '');
+    const resMarc = initialData?.resistenciaMarcada ?? 0;
+    setResistencia(Array.from({ length: TOTAL_RESISTENCIA }, (_, i) => i < resMarc));
+    const critMarc = initialData?.danoCriticoMarcado ?? 0;
+    setDanoCritico(Array.from({ length: TOTAL_DANO_CRITICO }, (_, i) => i < critMarc));
+    setDefesa(initialData?.defesa ?? '');
+    setEnergia(initialData?.energia ?? '');
+    setPontosAGastar(initialData?.pontosAGastar ?? '');
+    const baseHab = criarLinhasHabilidade();
+    (initialData?.habilidades ?? []).forEach((h, i) => {
+      if (i < baseHab.length) baseHab[i] = { nome: h.nome ?? '', nivel: h.nivel ?? null };
+    });
+    setHabilidades(baseHab);
+    setDinheiroEBens(initialData?.dinheiroEBens ?? '');
+    const baseArmas = criarLinhasArma();
+    (initialData?.armas ?? []).forEach((a, i) => {
+      if (i < baseArmas.length) baseArmas[i] = { nome: a.nome ?? '', dano: a.dano ?? '' };
+    });
+    setArmas(baseArmas);
+  }, [characterKey, initialData]);
 
   const alternarMarcador = (
     valores: boolean[],
@@ -107,9 +169,10 @@ export default function FichaBandeiraVazia({
       defesa,
       energia,
       pontosAGastar,
-      habilidades: habilidades
-        .filter((linha) => linha.nome.trim())
-        .map((linha) => ({ ...linha, nome: linha.nome.trim() })),
+      habilidades: habilidades.map((linha) => ({
+        ...linha,
+        nome: linha.nome.trim(),
+      })),
       dinheiroEBens: dinheiroEBens.trim(),
       armas: armas
         .filter((linha) => linha.nome.trim() || linha.dano.trim())
@@ -323,15 +386,35 @@ export default function FichaBandeiraVazia({
           </aside>
         </div>
 
+        <div className="regras-rapidas" aria-label="Referência rápida de regras">
+          <span><strong>Habilidades:</strong> Nível 1 (Custo 1 / +3) · Nível 2 (Custo 3 / +6) · Nível 3 (Custo 7 / +9)</span>
+          <span><strong>Energia diária:</strong> 5 / 10 / 20 (conforme nível de Fé, Fôlego ou Ifá)</span>
+          <span><strong>Armas:</strong> Bônus/penalidade conforme porte e alcance</span>
+        </div>
+
         <footer className="rodape">
-          <span>{onSave ? 'Ficha em branco para preenchimento.' : 'Ficha em branco · salvamento não configurado nesta página.'}</span>
-          {onSave && <button type="submit">Salvar ficha</button>}
+          <span>
+            {readOnly
+              ? 'Modo visualização (somente leitura).'
+              : saveStatus === 'saved'
+                ? '✓ Ficha salva com sucesso.'
+                : saveStatus === 'error'
+                  ? `Erro ao salvar: ${saveError ?? 'tente novamente.'}`
+                  : onSave
+                    ? 'Alterações prontas para salvar na crônica.'
+                    : 'Ficha em branco · salvamento não configurado nesta página.'}
+          </span>
+          {onSave && !readOnly && (
+            <button type="submit" disabled={isSaving}>
+              {isSaving ? 'Salvando...' : 'Salvar ficha'}
+            </button>
+          )}
         </footer>
       </form>
 
       <style jsx>{`
         .ficha, .ficha * { box-sizing: border-box; }
-        .ficha-page { min-height: 100vh; padding: 24px; background: #e7e1d4; color: #211d18; font-family: Georgia, 'Times New Roman', serif; }
+        .ficha-page { min-height: 100vh; padding: 24px 24px calc(96px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; background: #e7e1d4; color: #211d18; font-family: Georgia, 'Times New Roman', serif; }
         .ficha { width: min(100%, 980px); margin: 0 auto; padding: 22px; background: #f8f4e9; border: 2px solid #211d18; box-shadow: 0 12px 35px #382d1c22; }
         .cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-bottom: 12px; border-bottom: 2px solid #211d18; }
         .titulo-bloco h1 { margin: 0; text-transform: uppercase; font-size: clamp(22px, 4vw, 34px); letter-spacing: .035em; }
@@ -384,6 +467,7 @@ export default function FichaBandeiraVazia({
         .armas-cabecalho { margin-bottom: 2px; font-size: 10px; font-weight: 700; }
         .linha-arma { min-height: 28px; border-bottom: 1px solid #aaa397; }
         .linha-arma input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: 12px Georgia, serif; }
+        .regras-rapidas { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; padding: 7px 10px; border: 1px dashed #777066; background: #efe9da; font: 11px Arial, sans-serif; line-height: 1.4; }
         .rodape { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; font: 11px Arial, sans-serif; }
         .rodape button { padding: 8px 14px; border: 1px solid #211d18; background: #211d18; color: #f8f4e9; font: 700 12px Arial, sans-serif; cursor: pointer; }
         .rodape button:hover { background: #42392e; }

@@ -40,6 +40,7 @@ export interface CampaignSettingsModalProps {
   onSaveCampaign: (updates: Partial<Campaign>) => Promise<void>;
   onLoadMembers?: () => Promise<CampaignMemberInfo[]>;
   onUpdateMemberRole?: (userId: string, role: RoleType) => Promise<void>;
+  onUpdateMemberStatus?: (userId: string, status: 'approved' | 'rejected') => Promise<void>;
   onTransferLeadGm?: (userId: string) => Promise<void>;
 }
 
@@ -65,6 +66,7 @@ export const CampaignSettingsModal: React.FC<CampaignSettingsModalProps> = ({
   onSaveCampaign,
   onLoadMembers,
   onUpdateMemberRole,
+  onUpdateMemberStatus,
   onTransferLeadGm,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('geral');
@@ -902,6 +904,59 @@ export const CampaignSettingsModal: React.FC<CampaignSettingsModalProps> = ({
               {membersError && (
                 <div className="bg-crimson-950/80 border border-crimson-600/70 text-red-200 rounded-xl p-3 text-xs">
                   {membersError}
+                </div>
+              )}
+
+              {members.some((m) => m.status === 'pending') && (
+                <div className="bg-amber-950/30 border border-amber-600/50 rounded-xl p-3.5 space-y-2.5">
+                  <h4 className="text-xs font-serif font-bold text-amber-300 uppercase tracking-wider">
+                    Solicitações de Entrada ({members.filter((m) => m.status === 'pending').length})
+                  </h4>
+                  <div className="space-y-2">
+                    {members
+                      .filter((m) => m.status === 'pending')
+                      .map((req) => (
+                        <div
+                          key={req.userId}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-obsidian-900/90 border border-obsidian-750 rounded-lg p-2.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-serif font-bold text-parchment-100 truncate">
+                              {req.displayName}
+                            </p>
+                            {req.requestNote && (
+                              <p className="text-[11px] text-parchment-300/80 italic mt-0.5">
+                                &ldquo;{req.requestNote}&rdquo;
+                              </p>
+                            )}
+                          </div>
+                          {onUpdateMemberStatus && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onUpdateMemberStatus(req.userId, 'approved');
+                                  await fetchMembers();
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-serif font-bold"
+                              >
+                                Aprovar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onUpdateMemberStatus(req.userId, 'rejected');
+                                  await fetchMembers();
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-crimson-800 hover:bg-crimson-700 text-white text-[11px] font-serif font-bold"
+                              >
+                                Recusar
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                  </div>
                 </div>
               )}
 

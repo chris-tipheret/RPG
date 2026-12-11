@@ -12,6 +12,8 @@ import {
   OffGameMessage,
   CampaignNpc,
   CampaignMemberInfo,
+  CampaignMemberStatus,
+  PlayerProfile,
   RoleType,
 } from '@/types/game';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
@@ -1610,7 +1612,7 @@ export class SupabaseRepository implements IChronicleRepository {
         this.db.from('campaigns').select('gm_user_id').eq('id', campaignId).maybeSingle(),
         this.db
           .from('campaign_members')
-          .select('user_id, role, player_name')
+          .select('user_id, role, player_name, status, request_note')
           .eq('campaign_id', campaignId),
         this.db
           .from('characters_safe')
@@ -1639,6 +1641,8 @@ export class SupabaseRepository implements IChronicleRepository {
         role: m.user_id === leadGmId ? 'gm' : (m.role as RoleType),
         displayName,
         isLeadGm: m.user_id === leadGmId,
+        status: (m.status as CampaignMemberStatus) || 'approved',
+        requestNote: m.request_note || '',
       });
     }
 
@@ -1652,6 +1656,221 @@ export class SupabaseRepository implements IChronicleRepository {
     }
 
     return Array.from(map.values());
+  }
+
+  async getMyCampaignMembership(
+    campaignId: string
+  ): Promise<CampaignMemberInfo | null> {
+    const {
+      data: { user },
+    } = await this.db.auth.getUser();
+    if (!user) return null;
+
+    const [{ data: campRow }, { data: memberRow }] = await Promise.all([
+      this.db
+        .from('campaigns')
+        .select('gm_user_id')
+        .eq('id', campaignId)
+        .maybeSingle(),
+      this.db
+        .from('campaign_members')
+        .select('user_id, role, player_name, status, request_note')
+        .eq('campaign_id', campaignId)
+        .eq('user_id', user.id)
+        .maybeSingle(),
+    ]);
+
+    if (campRow?.gm_user_id === user.id) {
+      return {
+        userId: user.id,
+        role: 'gm',
+        displayName: memberRow?.player_name || 'Mestre Principal',
+        isLeadGm: true,
+        status: 'approved',
+        requestNote: memberRow?.request_note || '',
+      };
+    }
+
+    if (!memberRow) return null;
+
+    return {
+      userId: memberRow.user_id,
+      role: memberRow.role as RoleType,
+      displayName: memberRow.player_name || 'Viajante',
+      isLeadGm: false,
+      status: (memberRow.status as CampaignMemberStatus) || 'approved',
+      requestNote: memberRow.request_note || '',
+    };
+  }
+
+  async requestCampaignJoin(
+    campaignId: string,
+    requestNote = ''
+  ): Promise<CampaignMemberInfo> {
+    const {
+      data: { user },
+    } = await this.db.auth.getUser();
+    if (!user) {
+      throw new Error('Faça login para pedir permissão para jogar.');
+    }
+
+    const profile = await this.getMyPlayerProfile();
+    const displayName =
+      profile?.displayName ||
+      (user.user_metadata?.display_name as string) ||
+      user.email?.split('@')[0] ||
+      'Viajante';
+
+    const { error } = await this.db.from('campaign_members').upsert(
+      {
+        campaign_id: campaignId,
+        user_id: user.id,
+        role: 'player',
+        player_name: displayName,
+        status: 'pending',
+        request_note: requestNote.trim(),
+      },
+      { onConflict: 'campaign_id,user_id' }
+    );
+
+    if (error) throw new Error(error.message);
+
+    return {
+      userId: user.id,
+      role: 'player',
+      displayName,
+      isLeadGm: false,
+      status: 'pending',
+      requestNote: requestNote.trim(),
+    };
+  }
+
+  async updateCampaignMemberStatus(
+    campaignId: string,
+    userId: string,
+    status: CampaignMemberStatus
+  ): Promise<void> {
+    const { error } = await this.db
+      .from('campaign_members')
+      .update({ status })
+      .eq('campaign_id', campaignId)
+      .eq('user_id', userId);
+    if (error) throw new Error(error.message);
+  }
+
+  async getMyPlayerProfile(): Promise<PlayerProfile | null> {
+    const {
+      data: { user },
+    } = await this.db.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await this.db
+      .from('player_profiles')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) return null;
+    if (!data) {
+      // Auto-cria perfil a partir dos metadados do cadastro se existir
+      const fallbackName =
+        (user.user_metadata?.display_name as string) ||
+        (user.user_metadata?.full_name as string) ||
+        user.email?.split('@')[0] ||
+        'Viajante';
+      try {
+        return await this.upsertMyPlayerProfile({
+          displayName: fallbackName,
+          bio: '',
+          playstyleTags: [],
+          openToTables: true,
+        });
+      } catch {
+        return {
+          userId: user.id,
+          displayName: fallbackName,
+          bio: '',
+          playstyleTags: [],
+          openToTables: true,
+        };
+      }
+    }
+
+    return {
+      userId: data.user_id,
+      displayName: data.display_name,
+      avatarUrl: data.avatar_url ?? undefined,
+      bio: data.bio ?? '',
+      playstyleTags: Array.isArray(data.playstyle_tags) ? data.playstyle_tags : [],
+      openToTables: data.open_to_tables ?? true,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async upsertMyPlayerProfile(
+    profile: Partial<PlayerProfile>
+  ): Promise<PlayerProfile> {
+    const {
+      data: { user },
+    } = await this.db.auth.getUser();
+    if (!user) throw new Error('Usuário não autenticado.');
+
+    const payload = {
+      user_id: user.id,
+      display_name:
+        profile.displayName?.trim() ||
+        (user.user_metadata?.display_name as string) ||
+        user.email?.split('@')[0] ||
+        'Viajante',
+      avatar_url: profile.avatarUrl ?? null,
+      bio: profile.bio ?? '',
+      playstyle_tags: profile.playstyleTags ?? [],
+      open_to_tables: profile.openToTables ?? true,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data, error } = await this.db
+      .from('player_profiles')
+      .upsert(payload, { onConflict: 'user_id' })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    return {
+      userId: data.user_id,
+      displayName: data.display_name,
+      avatarUrl: data.avatar_url ?? undefined,
+      bio: data.bio ?? '',
+      playstyleTags: Array.isArray(data.playstyle_tags) ? data.playstyle_tags : [],
+      openToTables: data.open_to_tables ?? true,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async getPlayerProfilesByIds(userIds: string[]): Promise<PlayerProfile[]> {
+    const unique = Array.from(new Set(userIds.filter(Boolean)));
+    if (unique.length === 0) return [];
+
+    const { data, error } = await this.db
+      .from('player_profiles')
+      .select('*')
+      .in('user_id', unique);
+
+    if (error || !data) return [];
+
+    return data.map((row) => ({
+      userId: row.user_id,
+      displayName: row.display_name,
+      avatarUrl: row.avatar_url ?? undefined,
+      bio: row.bio ?? '',
+      playstyleTags: Array.isArray(row.playstyle_tags) ? row.playstyle_tags : [],
+      openToTables: row.open_to_tables ?? true,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
   }
 
   async updateCampaignMemberRole(

@@ -11,6 +11,8 @@ import {
   OffGameMessage,
   CampaignNpc,
   CampaignMemberInfo,
+  CampaignMemberStatus,
+  PlayerProfile,
   RoleType,
 } from '@/types/game';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
@@ -707,6 +709,83 @@ export class LocalStorageRepository implements IChronicleRepository {
   }
 
   // Resetar Dados Demo
+  async getMyPlayerProfile(): Promise<PlayerProfile | null> {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem('anansi_demo_player_profile');
+    if (raw) {
+      try {
+        return JSON.parse(raw) as PlayerProfile;
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      userId: 'demo-user',
+      displayName: 'Viajante Demo',
+      bio: 'Explorando crônicas no modo demonstração.',
+      playstyleTags: ['Investigação', 'Interpretação'],
+      openToTables: true,
+    };
+  }
+
+  async upsertMyPlayerProfile(
+    profile: Partial<PlayerProfile>
+  ): Promise<PlayerProfile> {
+    const current = await this.getMyPlayerProfile();
+    const next: PlayerProfile = {
+      userId: current?.userId ?? 'demo-user',
+      displayName: profile.displayName ?? current?.displayName ?? 'Viajante Demo',
+      avatarUrl: profile.avatarUrl ?? current?.avatarUrl,
+      bio: profile.bio ?? current?.bio ?? '',
+      playstyleTags: profile.playstyleTags ?? current?.playstyleTags ?? [],
+      openToTables: profile.openToTables ?? current?.openToTables ?? true,
+      updatedAt: new Date().toISOString(),
+    };
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('anansi_demo_player_profile', JSON.stringify(next));
+    }
+    return next;
+  }
+
+  async getPlayerProfilesByIds(userIds: string[]): Promise<PlayerProfile[]> {
+    const mine = await this.getMyPlayerProfile();
+    return mine && userIds.includes(mine.userId) ? [mine] : [];
+  }
+
+  async getMyCampaignMembership(
+    _campaignId: string
+  ): Promise<CampaignMemberInfo | null> {
+    return {
+      userId: 'demo-user',
+      role: 'gm',
+      displayName: 'Viajante Demo',
+      isLeadGm: true,
+      status: 'approved',
+    };
+  }
+
+  async requestCampaignJoin(
+    _campaignId: string,
+    requestNote = ''
+  ): Promise<CampaignMemberInfo> {
+    return {
+      userId: 'demo-user',
+      role: 'player',
+      displayName: 'Viajante Demo',
+      isLeadGm: false,
+      status: 'approved',
+      requestNote,
+    };
+  }
+
+  async updateCampaignMemberStatus(
+    _campaignId: string,
+    _userId: string,
+    _status: CampaignMemberStatus
+  ): Promise<void> {
+    // No-op in demo mode
+  }
+
   async resetDemoData(): Promise<void> {
     const seed = createInitialSeedData();
     const freshStore = this.buildInitialStore(seed);
