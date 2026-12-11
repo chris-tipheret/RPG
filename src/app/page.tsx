@@ -64,6 +64,7 @@ export default function LobbyPage() {
   const [loginPassword, setLoginPassword] = useState('');
   const [loginName, setLoginName] = useState('');
   const [isSignUpMode, setIsSignUpMode] = useState(false);
+  const [isInviteModalOpen, setShowInviteModal] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginInfo, setLoginInfo] = useState('');
@@ -809,6 +810,65 @@ export default function LobbyPage() {
             >
               {supabaseEnabled && !userEmail ? 'Entrar para Forjar Crônica' : 'Forjar Nova Crônica'}
             </button>
+            <button
+              onClick={() => setShowInviteModal(true)}
+              className="w-full py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-500/40 text-gold-400 text-xs font-serif font-bold rounded-xl transition-colors disabled:opacity-40"
+            >
+              {isInviteModalOpen ? 'Fechar Convite' : 'Invitar Jogadores'}
+            </button>
+          </div>
+          <div id="invite-modal" className="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm">
+            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-80 md:w-[400px] bg-obsidian-900 border border-gold-600/50 rounded-2xl p-6 space-y-6">
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif font-bold text-base sm:text-lg text-parchment-100">Invitar Jogadores</h3>
+                <button
+                  onClick={() => setShowInviteModal(false)}
+                  className="p-1 text-parchment-300/70 hover:text-parchment-100 rounded-lg"
+                  aria-label="Fechar modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-parchment-300/70">
+                Digite os e-mails dos jogadores para enviar convites. Cada um receberá um link para entrar na crônica.
+              </p>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-300 mb-1">
+                    E-mail
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="jogador@exemplo.com"
+                    className="w-full bg-obsidian-850 border border-obsidian-600 rounded-lg px-3 py-2 text-sm text-parchment-100 focus:outline-none focus:border-gold-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-300 mb-1">
+                    Segunda Opção
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="jogador2@exemplo.com"
+                    className="w-full bg-obsidian-850 border border-obsidian-600 rounded-lg px-3 py-2 text-sm text-parchment-100 focus:outline-none focus:border-gold-500"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  onClick={() => setShowInviteModal(false)}
+                  className="px-4 py-1 bg-obsidian-700 text-parchment-200 text-xs font-serif rounded-md hover:bg-obsidian-600 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={() => setShowInviteModal(false)}
+                  className="px-4 py-1 bg-gold-500 text-obsidian-950 text-xs font-serif font-bold rounded-md hover:bg-gold-400 transition-colors"
+                >
+                  Enviar Convites
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
