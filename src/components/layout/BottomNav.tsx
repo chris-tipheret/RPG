@@ -4,12 +4,13 @@ import React from 'react';
 import {
   Feather,
   GitBranch,
+  Map,
   Scroll,
   BookOpen,
   Beer,
 } from 'lucide-react';
 
-export type MainTabType = 'cena' | 'mural' | 'ficha' | 'codice' | 'bar';
+export type MainTabType = 'cena' | 'mural' | 'mesa' | 'ficha' | 'codice' | 'bar';
 
 interface BottomNavProps {
   currentTab: MainTabType;
@@ -30,6 +31,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   }> = [
     { id: 'cena', label: 'Cena', icon: Feather },
     { id: 'mural', label: 'Teia', icon: GitBranch, badge: pocketUnreadCount },
+    { id: 'mesa', label: 'Mesa', icon: Map },
     { id: 'ficha', label: 'Ficha', icon: Scroll },
     { id: 'codice', label: 'Códice', icon: BookOpen },
     { id: 'bar', label: 'Bar', icon: Beer },
@@ -37,7 +39,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-obsidian-900/95 backdrop-blur-lg border-t border-obsidian-600 safe-area-bottom shadow-2xl">
-      <div className="max-w-md mx-auto grid grid-cols-5 px-1 py-1.5 sm:py-2">
+      <div className="max-w-lg mx-auto grid grid-cols-6 px-1 py-1.5 sm:py-2">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;

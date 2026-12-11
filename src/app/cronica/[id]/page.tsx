@@ -1429,43 +1429,7 @@ export default function ChronicleRoomPage() {
 
         {/* ABA 2: MURAL DE PISTAS & BOLSO SECRETO */}
         {currentTab === 'mural' && (
-          <div className="space-y-6">
-            <CampaignMapBoard
-              campaignId={campaign.id}
-              chapterId={chapter?.id}
-              isGm={activeSession.role === 'gm'}
-              activeCharacterId={activeCharacter?.id}
-              characters={characters}
-              npcs={npcs}
-              maps={campaignMaps}
-              onSaveMap={async (map) => {
-                if (!repo.saveCampaignMap) {
-                  throw new Error('Repositório de mapas indisponível.');
-                }
-                const saved = await repo.saveCampaignMap(map);
-                setCampaignMaps((prev) =>
-                  prev.some((m) => m.id === saved.id)
-                    ? prev.map((m) => (m.id === saved.id ? saved : m))
-                    : [saved, ...prev]
-                );
-                return saved;
-              }}
-              onLoadTokens={async (mapId) =>
-                repo.getMapTokens ? repo.getMapTokens(mapId) : []
-              }
-              onUpsertToken={async (token) => {
-                if (!repo.upsertMapToken) {
-                  throw new Error('Repositório de tokens indisponível.');
-                }
-                return repo.upsertMapToken(token);
-              }}
-              onDeleteToken={async (tokenId) => {
-                if (repo.deleteMapToken) {
-                  await repo.deleteMapToken(tokenId);
-                }
-              }}
-            />
-            <ClueBoardCanvas
+          <ClueBoardCanvas
             clues={clues}
             npcs={npcs}
             characters={characters}
@@ -1483,7 +1447,45 @@ export default function ChronicleRoomPage() {
             onDeleteConnection={handleDeleteConnection}
             onOpenCreateClueModal={() => setShowCreateClueModal(true)}
           />
-          </div>
+        )}
+
+        {/* ABA MESA: MAPA DE FUNDO, NÉVOA & MINI AVATARES */}
+        {currentTab === 'mesa' && (
+          <CampaignMapBoard
+            campaignId={campaign.id}
+            chapterId={chapter?.id}
+            isGm={activeSession.role === 'gm'}
+            activeCharacterId={activeCharacter?.id}
+            characters={characters}
+            npcs={npcs}
+            maps={campaignMaps}
+            onSaveMap={async (map) => {
+              if (!repo.saveCampaignMap) {
+                throw new Error('Repositório de mapas indisponível.');
+              }
+              const saved = await repo.saveCampaignMap(map);
+              setCampaignMaps((prev) =>
+                prev.some((m) => m.id === saved.id)
+                  ? prev.map((m) => (m.id === saved.id ? saved : m))
+                  : [saved, ...prev]
+              );
+              return saved;
+            }}
+            onLoadTokens={async (mapId) =>
+              repo.getMapTokens ? repo.getMapTokens(mapId) : []
+            }
+            onUpsertToken={async (token) => {
+              if (!repo.upsertMapToken) {
+                throw new Error('Repositório de tokens indisponível.');
+              }
+              return repo.upsertMapToken(token);
+            }}
+            onDeleteToken={async (tokenId) => {
+              if (repo.deleteMapToken) {
+                await repo.deleteMapToken(tokenId);
+              }
+            }}
+          />
         )}
 
         {/* ABA 3: FICHA DE PERSONAGEM & WIZARD */}
