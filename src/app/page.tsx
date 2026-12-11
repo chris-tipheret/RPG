@@ -1187,6 +1187,11 @@ export default function LobbyPage() {
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         initialProfile={playerProfile}
+        linkedCampaigns={myCampaigns}
+        onOpenCampaign={(campaignId) => {
+          setIsProfileModalOpen(false);
+          router.push(`/cronica/${campaignId}`);
+        }}
         onSave={async (profile) => {
           if (!repo.upsertMyPlayerProfile) return;
           const saved = await repo.upsertMyPlayerProfile(profile);

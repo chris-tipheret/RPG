@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { PlayerProfile } from '@/types/game';
-import { X, User, Check, Loader2 } from 'lucide-react';
+import { Campaign, PlayerProfile } from '@/types/game';
+import { X, User, Check, Loader2, Play, Scroll } from 'lucide-react';
 
 const PLAYSTYLE_TAG_OPTIONS = [
   'Investigação',
@@ -17,6 +17,8 @@ interface PlayerProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialProfile: PlayerProfile | null;
+  linkedCampaigns?: Campaign[];
+  onOpenCampaign?: (campaignId: string) => void;
   onSave: (profile: Partial<PlayerProfile>) => Promise<void>;
 }
 
@@ -24,6 +26,8 @@ export function PlayerProfileModal({
   isOpen,
   onClose,
   initialProfile,
+  linkedCampaigns = [],
+  onOpenCampaign,
   onSave,
 }: PlayerProfileModalProps) {
   const [displayName, setDisplayName] = useState(initialProfile?.displayName ?? '');
@@ -184,6 +188,42 @@ export function PlayerProfileModal({
             <p className="text-xs text-red-300 bg-crimson-950/60 border border-crimson-700/60 rounded-lg p-2">
               {errorMsg}
             </p>
+          )}
+
+          {linkedCampaigns.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-obsidian-800">
+              <div className="flex items-center gap-1.5 text-xs font-serif font-bold text-gold-300">
+                <Scroll className="w-3.5 h-3.5" />
+                <span>Minhas Mesas Vinculadas ({linkedCampaigns.length})</span>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                {linkedCampaigns.map((camp) => (
+                  <div
+                    key={camp.id}
+                    className="flex items-center justify-between gap-2 bg-obsidian-850 border border-obsidian-750 rounded-xl px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-serif font-bold text-parchment-100 truncate">
+                        {camp.title}
+                      </p>
+                      <p className="text-[10px] text-parchment-400 truncate">
+                        {camp.historicalPeriod}
+                      </p>
+                    </div>
+                    {onOpenCampaign && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCampaign(camp.id)}
+                        className="px-2.5 py-1 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 text-[11px] font-serif font-bold flex items-center gap-1 shrink-0"
+                      >
+                        <Play className="w-3 h-3 fill-obsidian-950" />
+                        <span>Abrir</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
           <div className="flex justify-end gap-2 pt-2">

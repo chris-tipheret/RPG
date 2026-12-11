@@ -62,7 +62,29 @@ UPDATE public.campaign_members
 SET status = 'approved'
 WHERE status IS NULL OR status = '';
 
--- 3. Atualiza is_campaign_member(uuid) para exigir status = 'approved'
+-- 3. Atualiza is_campaign_gm(uuid) e is_campaign_member(uuid)
+CREATE OR REPLACE FUNCTION public.is_campaign_gm(p_campaign_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.campaigns c
+    WHERE c.id = p_campaign_id
+      AND c.gm_user_id = auth.uid()
+  )
+  OR EXISTS (
+    SELECT 1
+    FROM public.campaign_members cm
+    WHERE cm.campaign_id = p_campaign_id
+      AND cm.user_id = auth.uid()
+      AND cm.role = 'gm'
+      AND cm.status = 'approved'
+  );
+$$;
+
 CREATE OR REPLACE FUNCTION public.is_campaign_member(p_campaign_id UUID)
 RETURNS BOOLEAN
 LANGUAGE sql

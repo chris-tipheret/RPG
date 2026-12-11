@@ -80,6 +80,7 @@ export default function JoinByInvitePage() {
       const user = userData.user;
 
       if (!user) {
+        savePostLoginRedirect(`/entrar/${inviteCode}`);
         setStatus('needs_auth');
         return;
       }
