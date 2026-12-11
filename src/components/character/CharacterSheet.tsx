@@ -1,6 +1,20 @@
-import React, { useState } from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import { Character } from '@/types/game';
 import { SupabaseRepository } from '@/lib/repository';
+
+type NivelHabilidade = '1' | '2' | '3';
+
+type LinhaHabilidade = {
+  nome: string;
+  nivel: NivelHabilidade | null;
+};
+
+type LinhaArma = {
+  nome: string;
+  dano: string;
+};
 
 interface CharacterSheetProps {
   character: Character | null;
@@ -9,359 +23,537 @@ interface CharacterSheetProps {
   titulo?: string;
 }
 
+const TOTAL_RESISTENCIA = 20;
+const TOTAL_DANO_CRITICO = 6;
+const TOTAL_HABILIDADES_INICIAIS = 10;
+const TOTAL_ARMAS_INICIAIS = 3;
+
+const criarHabilidadesIniciais = (): LinhaHabilidade[] =>
+  Array.from({ length: TOTAL_HABILIDADES_INICIAIS }, () => ({ nome: '', nivel: null }));
+
+const criarArmasIniciais = (): LinhaArma[] =>
+  Array.from({ length: TOTAL_ARMAS_INICIAIS }, () => ({ nome: '', dano: '' }));
+
 export default function CharacterSheet({
   character,
   repo,
   onSave,
   titulo = 'Ficha de Personagem',
 }: CharacterSheetProps) {
+  const [nome, setNome] = useState('');
+  const [idade, setIdade] = useState('');
+  const [caracteristicas, setCaracteristicas] = useState<string[]>(['', '', '']);
+  const [historico, setHistorico] = useState('');
+  const [pontosAGastar, setPontosAGastar] = useState<number>(20);
+  const [resistenciaMarcada, setResistenciaMarcada] = useState<boolean[]>(
+    Array(TOTAL_RESISTENCIA).fill(false)
+  );
+  const [danoCriticoMarcado, setDanoCriticoMarcado] = useState<boolean[]>(
+    Array(TOTAL_DANO_CRITICO).fill(false)
+  );
+  const [anotacoes, setAnotacoes] = useState('');
+  const [defesaPassiva, setDefesaPassiva] = useState<number>(0);
+  const [defesaAtiva, setDefesaAtiva] = useState<number>(0);
+  const [energia, setEnergia] = useState('');
+  const [dinheiroEBens, setDinheiroEBens] = useState('');
+  const [habilidades, setHabilidades] = useState<LinhaHabilidade[]>(criarHabilidadesIniciais);
+  const [armas, setArmas] = useState<LinhaArma[]>(criarArmasIniciais);
+  const [isSaving, setIsSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!character) return;
+
+    const record = character as unknown as Record<string, unknown>;
+    setNome(character.name ?? '');
+    setIdade(character.age !== undefined && character.age !== null ? String(character.age) : '');
+    setHistorico(character.historicalConcept ?? '');
+
+    const rawChars = Array.isArray(record.caracteristicas)
+      ? record.caracteristicas.map((item) => String(item ?? ''))
+      : Array.isArray(character.qualities)
+        ? character.qualities.map((item) => String(item ?? ''))
+        : [];
+    setCaracteristicas([rawChars[0] ?? '', rawChars[1] ?? '', rawChars[2] ?? '']);
+
+    const qtdRes =
+      typeof record.resistenciaMarcada === 'number'
+        ? Math.max(0, Math.min(TOTAL_RESISTENCIA, record.resistenciaMarcada))
+        : typeof character.woundsCurrent === 'number'
+          ? Math.max(0, Math.min(TOTAL_RESISTENCIA, character.woundsCurrent))
+          : 0;
+    setResistenciaMarcada(
+      Array.from({ length: TOTAL_RESISTENCIA }, (_, idx) => idx < qtdRes)
+    );
+
+    const qtdCrit =
+      typeof record.danoCriticoMarcado === 'number'
+        ? Math.max(0, Math.min(TOTAL_DANO_CRITICO, record.danoCriticoMarcado))
+        : 0;
+    setDanoCriticoMarcado(
+      Array.from({ length: TOTAL_DANO_CRITICO }, (_, idx) => idx < qtdCrit)
+    );
+
+    setAnotacoes(typeof record.anotacoes === 'string' ? record.anotacoes : '');
+    setDefesaPassiva(typeof record.defesaPassiva === 'number' ? record.defesaPassiva : 0);
+    setDefesaAtiva(typeof record.defesaAtiva === 'number' ? record.defesaAtiva : 0);
+
+    setEnergia(
+      typeof record.energia === 'string'
+        ? record.energia
+        : typeof character.breathCurrent === 'number'
+          ? String(character.breathCurrent)
+          : ''
+    );
+    setPontosAGastar(
+      typeof record.pontosAGastar === 'number' ? record.pontosAGastar : 20
+    );
+    setDinheiroEBens(
+      typeof record.dinheiroEBens === 'string' ? record.dinheiroEBens : ''
+    );
+
+    if (Array.isArray(record.habilidades) && record.habilidades.length > 0) {
+      const mapeadas: LinhaHabilidade[] = record.habilidades.map((h) => {
+        const item = h as { nome?: unknown; nivel?: unknown };
+        const nivelStr =
+          item.nivel === '1' || item.nivel === '2' || item.nivel === '3'
+            ? item.nivel
+            : item.nivel === 1 || item.nivel === 2 || item.nivel === 3
+              ? String(item.nivel) as NivelHabilidade
+              : null;
+        return {
+          nome: typeof item.nome === 'string' ? item.nome : '',
+          nivel: nivelStr,
+        };
+      });
+      while (mapeadas.length < TOTAL_HABILIDADES_INICIAIS) {
+        mapeadas.push({ nome: '', nivel: null });
+      }
+      setHabilidades(mapeadas);
+    } else {
+      setHabilidades(criarHabilidadesIniciais());
+    }
+
+    if (Array.isArray(record.armas) && record.armas.length > 0) {
+      const mapeadasArmas: LinhaArma[] = record.armas.map((a) => {
+        const item = a as { nome?: unknown; dano?: unknown };
+        return {
+          nome: typeof item.nome === 'string' ? item.nome : '',
+          dano: typeof item.dano === 'string' ? item.dano : '',
+        };
+      });
+      while (mapeadasArmas.length < TOTAL_ARMAS_INICIAIS) {
+        mapeadasArmas.push({ nome: '', dano: '' });
+      }
+      setArmas(mapeadasArmas);
+    } else {
+      setArmas(criarArmasIniciais());
+    }
+
+    setFeedback(null);
+  }, [character]);
+
   if (!character) {
     return null;
   }
 
-  const [nome, setNome] = useState(character.name);
-  const [idade, setIdade] = useState(character.age ?? '');
-  const [historico, setHistorico] = useState(character.historicalConcept ?? '');
-  const [resistenciaValores, setResistenciaValores] = useState<number[]>(Array(20).fill(0));
-  const [danoCriticoValores, setDanoCriticoValores] = useState<number[]>(Array(5).fill(0));
-  const [defesaPassiva, setDefesaPassiva] = useState<number>(0);
-  const [defesaAtiva, setDefesaAtiva] = useState<number>(0);
-  const [energia, setEnergia] = useState(character.voiceProfile ? 'Com voz' : '');
-  const [dinheiroEBens, setDinheiroEBens] = useState(character.dinheiroEBens ?? '');
-  const [habilidades, setHabilidades] = useState<Array<{ nome: string; nivel: '1' | '2' | '3' | null }>>(
-    Array(5).fill({ nome: '', nivel: null })
-  );
-  const [armas, setArmas] = useState<Array<{ nome: string; dano: string }>>(
-    Array(3).fill({ nome: '', dano: '' })
-  );
-
-  const alternarMarcador = (
-    valores: number[],
-    setValores: React.Dispatch<React.SetStateAction<number[]>>,
-    indice: number,
-    max: number
-  ) => {
-    setValores((atuais) =>
-      atuais.map((v, i) => (i === indice ? Math.max(0, Math.min(max, v + 1)) : v))
+  const alternarResistencia = (indice: number) => {
+    setResistenciaMarcada((atuais) =>
+      atuais.map((valor, i) => (i === indice ? !valor : valor))
     );
   };
 
-  const decrementarMarcador = (
-    valores: number[],
-    setValores: React.Dispatch<React.SetStateAction<number[]>>,
-    indice: number,
-    max: number
-  ) => {
-    setValores((atuais) =>
-      atuais.map((v, i) => (i === indice ? Math.max(0, v - 1) : v))
+  const alternarDanoCritico = (indice: number) => {
+    setDanoCriticoMarcado((atuais) =>
+      atuais.map((valor, i) => (i === indice ? !valor : valor))
     );
   };
 
   const atualizarHabilidade = (
     indice: number,
     campo: 'nome' | 'nivel',
-    valor: string | '1' | '2' | '3' | null
+    valor: string | NivelHabilidade | null
   ) => {
     setHabilidades((atuais) =>
-      atuais.map((linha, i) => (i === indice ? { ...linha, [campo]: valor } : linha))
+      atuais.map((linha, i) => {
+        if (i !== indice) return linha;
+        if (campo === 'nome') {
+          return { ...linha, nome: typeof valor === 'string' ? valor : '' };
+        }
+        const proximoNivel =
+          valor === '1' || valor === '2' || valor === '3' ? valor : null;
+        return {
+          ...linha,
+          nivel: linha.nivel === proximoNivel ? null : proximoNivel,
+        };
+      })
     );
   };
 
-  const atualizarArma = (indice: number, campo: 'nome' | 'dano', valor: string) => {
+  const adicionarLinhaHabilidade = () => {
+    setHabilidades((atuais) => [...atuais, { nome: '', nivel: null }]);
+  };
+
+  const atualizarArma = (indice: number, campo: keyof LinhaArma, valor: string) => {
     setArmas((atuais) =>
       atuais.map((linha, i) => (i === indice ? { ...linha, [campo]: valor } : linha))
     );
   };
 
+  const adicionarLinhaArma = () => {
+    setArmas((atuais) => [...atuais, { nome: '', dano: '' }]);
+  };
+
   const enviarFicha = async (evento: React.FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
-    const dadosAtualizados: Partial<Character> = {
-      name: nome.trim(),
-      age: idade ? Number(idade) : null,
+    setIsSaving(true);
+    setFeedback(null);
+
+    const resistenciaTotal = resistenciaMarcada.filter(Boolean).length;
+    const danoCriticoTotal = danoCriticoMarcado.filter(Boolean).length;
+
+    const payload: Record<string, unknown> = {
+      name: nome.trim() || character.name,
+      age: idade.trim() ? Number(idade) : null,
       historicalConcept: historico.trim(),
-      resistenciaMarcada: resistenciaValores.reduce((a, b) => a + b, 0),
-      danoCriticoMarcado: danoCriticoValores.reduce((a, b) => a + b, 0),
-      defesa: defesaPassiva + defesaAtiva,
-      energia,
-      // Mapear habilidades para o formato do Character
+      caracteristicas: caracteristicas.map((c) => c.trim()),
+      anotacoes: anotacoes.trim(),
+      defesaPassiva: Math.max(0, Math.min(5, Number(defesaPassiva) || 0)),
+      defesaAtiva: Math.max(0, Math.min(5, Number(defesaAtiva) || 0)),
+      resistenciaMarcada: resistenciaTotal,
+      danoCriticoMarcado: danoCriticoTotal,
+      woundsCurrent: resistenciaTotal,
+      energia: energia.trim(),
+      pontosAGastar: Number(pontosAGastar) || 0,
       habilidades: habilidades
-        .filter((linha) => linha.nome.trim())
-        .map((linha) => ({ ...linha, nome: linha.nome.trim() })),
+        .filter((linha) => linha.nome.trim() || linha.nivel !== null)
+        .map((linha) => ({ nome: linha.nome.trim(), nivel: linha.nivel })),
       dinheiroEBens: dinheiroEBens.trim(),
       armas: armas
-        .filter((arma) =>arma.nome.trim() ||arma.dano.trim())
-        .map((arma) => ({ nome:arma.nome.trim(), dano:arma.dano.trim() })),
+        .filter((arma) => arma.nome.trim() || arma.dano.trim())
+        .map((arma) => ({ nome: arma.nome.trim(), dano: arma.dano.trim() })),
     };
 
-    if (repo && onSave) {
-      try {
+    try {
+      if (repo) {
         const personagemAtualizado = await repo.updateCharacter(
           character.id,
-          dadosAtualizados as Character
+          payload as Partial<Character>
         );
-        onSave(personagemAtualizado);
-      } catch (err) {
-        console.error('Erro ao salvar ficha:', err);
-        onSave({
+        onSave?.(personagemAtualizado);
+      } else {
+        onSave?.({
           ...character,
-          name: nome.trim(),
-          age: idade ? Number(idade) : null,
-          historicalConcept: historico.trim(),
-        } as Character);
+          ...(payload as Partial<Character>),
+        });
       }
-    } else if (onSave) {
-      onSave({
+      setFeedback('Ficha salva com sucesso.');
+    } catch (err) {
+      console.error('Erro ao salvar ficha:', err);
+      setFeedback('Não foi possível salvar a ficha.');
+      onSave?.({
         ...character,
-        name: nome.trim(),
-        age: idade ? Number(idade) : null,
-        historicalConcept: historico.trim(),
-      } as Character);
+        ...(payload as Partial<Character>),
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-gray-900 text-gray-100">
-      <form className="max-w-2xl mx-auto p-6 space-y-6" onSubmit={enviarFicha}>
-        <div className="bg-gray-200 text-gray-900 p-6 rounded-xl shadow-xl">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-2xl font-bold uppercase tracking-wider">{titulo}</h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-8 h-8 rounded-full bg-gray-300 text-gray-600 text-xs font-bold">A</span>
-              <span className="text-gray-400 text-xs">a Bandeira</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-500 mb-1">
-                Nome
-              </label>
-              <input
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-500 mb-1">
-                Idade
-              </label>
-              <input
-                value={idade}
-                onChange={(e) => setIdade(e.target.value)}
-                type="number"
-                min="0"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-          </div>
-
+    <main className="min-h-screen bg-obsidian-950 text-parchment-200 pb-24 px-3 sm:px-6 pt-4">
+      <form
+        className="max-w-4xl mx-auto bg-parchment-100 text-obsidian-950 p-4 sm:p-6 rounded-2xl border border-gold-600/50 shadow-xl space-y-6"
+        onSubmit={enviarFicha}
+      >
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-obsidian-900/20 pb-4">
           <div>
-            <label className="block text-sm font-medium text-gray-500 mb-2">
-              Histórico
+            <h1 className="text-xl sm:text-2xl font-serif font-extrabold uppercase tracking-wider">
+              {titulo}
+            </h1>
+            <p className="text-xs text-obsidian-950/70">
+              A Bandeira do Elefante e da Arara • Nível 1 (+3) · Nível 2 (+6) · Nível 3 (+9)
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-full bg-obsidian-900 text-gold-400 flex items-center justify-center text-xs font-bold">
+              A
+            </span>
+            <span className="text-xs font-semibold text-obsidian-950/80">A Bandeira</span>
+          </div>
+        </header>
+
+        <section className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-bold uppercase tracking-wider text-obsidian-950/70 mb-1">
+              Nome
             </label>
-            <textarea
-              rows={4}
-              value={historico}
-              onChange={(e) => setHistorico(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md resize-y"
+            <input
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              className="w-full px-3 py-2 bg-white/80 border border-obsidian-900/30 rounded-lg text-sm"
             />
           </div>
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-obsidian-950/70 mb-1">
+              Idade
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={idade}
+              onChange={(e) => setIdade(e.target.value)}
+              placeholder="18–22"
+              className="w-full px-3 py-2 bg-white/80 border border-obsidian-900/30 rounded-lg text-sm text-center"
+            />
+          </div>
+        </section>
 
-          <div className="grid grid-cols-2 gap-2">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="border border-obsidian-900/25 rounded-xl p-3 bg-white/60 space-y-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider">Características</h2>
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <span className="text-xs font-bold w-4">{idx + 1}.</span>
+                <input
+                  value={caracteristicas[idx] ?? ''}
+                  onChange={(e) =>
+                    setCaracteristicas((atuais) =>
+                      atuais.map((item, i) => (i === idx ? e.target.value : item))
+                    )
+                  }
+                  placeholder={`Característica ${idx + 1}`}
+                  className="w-full px-2 py-1.5 bg-white border border-obsidian-900/20 rounded text-sm"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="border border-obsidian-900/25 rounded-xl p-3 bg-white/60 space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider">Condição Física, Defesa e Energia</h2>
             <div>
-              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-                Características
-              </h2>
-              <div className="grid grid-cols-3 gap-1">
-                {[1, 2, 3].map(num => (
-                  <div key={num} className="border rounded p-1 text-sm">
-                    <label className="block text-xs font-medium text-gray-400 mb-1">
-                      Característica {num}
-                    </label>
-                    <input
-                      value={caracteristicas[num - 1]}
-                      onChange={(e) =>
-                        setCaracteristicas((atuais) =>
-                          [...atuais.map((x, i) => i === num - 1 ? e.target.value : x)])
-                      }
-                      className="w-full px-1 border-none focus:outline-none text-sm"
-                    />
-                  </div>
+              <div className="text-xs font-semibold mb-1">
+                Resistência ({resistenciaMarcada.filter(Boolean).length}/{TOTAL_RESISTENCIA})
+              </div>
+              <div className="grid grid-cols-10 gap-1.5">
+                {resistenciaMarcada.map((marcado, idx) => (
+                  <button
+                    type="button"
+                    key={idx}
+                    onClick={() => alternarResistencia(idx)}
+                    aria-label={`Resistência ${idx + 1}`}
+                    aria-pressed={marcado}
+                    className={`w-5 h-5 rounded-full border border-obsidian-900 transition-colors ${marcado ? 'bg-obsidian-900' : 'bg-white'
+                      }`}
+                  />
                 ))}
               </div>
             </div>
+
             <div>
-              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-                Defesa Passiva
-              </h2>
-              <input
-                type="number"
-                value={defesaPassiva}
-                onChange={(e) => setDefesaPassiva(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-                min="0"
-                max="5"
-                placeholder="0-5"
-              />
+              <div className="text-xs font-semibold mb-1">
+                Dano Crítico ({danoCriticoMarcado.filter(Boolean).length}/{TOTAL_DANO_CRITICO})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {danoCriticoMarcado.map((marcado, idx) => (
+                  <button
+                    type="button"
+                    key={idx}
+                    onClick={() => alternarDanoCritico(idx)}
+                    aria-label={`Dano crítico ${idx + 1}`}
+                    aria-pressed={marcado}
+                    className={`w-6 h-6 rounded border border-obsidian-900 text-[11px] font-bold ${marcado ? 'bg-crimson-600 text-white' : 'bg-white text-obsidian-950'
+                      }`}
+                  >
+                    {idx + 1}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div>
-              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-                Defesa Ativa
-              </h2>
+
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-xs font-semibold">
+                Def. Passiva
+                <input
+                  type="number"
+                  min="0"
+                  max="5"
+                  value={defesaPassiva}
+                  onChange={(e) => setDefesaPassiva(Number(e.target.value) || 0)}
+                  className="mt-1 w-full px-2 py-1 bg-white border border-obsidian-900/25 rounded text-sm text-center"
+                />
+              </label>
+              <label className="text-xs font-semibold">
+                Def. Ativa
+                <input
+                  type="number"
+                  min="0"
+                  max="5"
+                  value={defesaAtiva}
+                  onChange={(e) => setDefesaAtiva(Number(e.target.value) || 0)}
+                  className="mt-1 w-full px-2 py-1 bg-white border border-obsidian-900/25 rounded text-sm text-center"
+                />
+              </label>
+              <label className="text-xs font-semibold">
+                Energia
+                <input
+                  value={energia}
+                  onChange={(e) => setEnergia(e.target.value)}
+                  placeholder="0 / 5 / 10 / 20"
+                  className="mt-1 w-full px-2 py-1 bg-white border border-obsidian-900/25 rounded text-sm text-center"
+                />
+              </label>
+            </div>
+
+            <label className="block text-xs font-semibold">
+              Anotações
               <input
-                value={defesaAtiva}
-                onChange={(e) => setDefesaAtiva(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-                min="0"
-                max="5"
-                placeholder="0-5"
+                value={anotacoes}
+                onChange={(e) => setAnotacoes(e.target.value)}
+                placeholder="Condições, doenças, venenos ou efeitos..."
+                className="mt-1 w-full px-2 py-1.5 bg-white border border-obsidian-900/25 rounded text-sm"
               />
+            </label>
+          </div>
+        </section>
+
+        <section className="border border-obsidian-900/25 rounded-xl p-3 bg-white/60">
+          <label className="block text-xs font-bold uppercase tracking-wider mb-1">
+            Histórico
+          </label>
+          <textarea
+            rows={4}
+            value={historico}
+            onChange={(e) => setHistorico(e.target.value)}
+            className="w-full px-3 py-2 bg-white border border-obsidian-900/20 rounded-lg text-sm resize-y"
+          />
+        </section>
+
+        <section className="border border-obsidian-900/25 rounded-xl p-3 bg-white/60 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider">Habilidades</h2>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold flex items-center gap-1.5">
+                Pontos a gastar:
+                <input
+                  type="number"
+                  min="0"
+                  value={pontosAGastar}
+                  onChange={(e) => setPontosAGastar(Number(e.target.value) || 0)}
+                  className="w-16 px-2 py-1 bg-white border border-obsidian-900/25 rounded text-sm text-center"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={adicionarLinhaHabilidade}
+                className="px-2.5 py-1 text-xs font-semibold rounded bg-obsidian-900 text-gold-400"
+              >
+                + Linha
+              </button>
             </div>
           </div>
 
-          <div>
-            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-              Energia
-            </h2>
-            <p className="text-gray-300">{energia}</p>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-obsidian-900/25">
+                  <th className="text-left py-1.5 pr-2">Habilidade</th>
+                  <th className="py-1.5 px-1 text-center">N1 (+3)</th>
+                  <th className="py-1.5 px-1 text-center">N2 (+6)</th>
+                  <th className="py-1.5 px-1 text-center">N3 (+9)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {habilidades.map((linha, idx) => (
+                  <tr key={idx} className="border-b border-obsidian-900/10">
+                    <td className="py-1 pr-2">
+                      <input
+                        value={linha.nome}
+                        onChange={(e) => atualizarHabilidade(idx, 'nome', e.target.value)}
+                        placeholder={`Habilidade ${idx + 1}`}
+                        className="w-full px-2 py-1 bg-white border border-obsidian-900/15 rounded text-xs"
+                      />
+                    </td>
+                    {(['1', '2', '3'] as NivelHabilidade[]).map((nivel) => {
+                      const selecionado = linha.nivel === nivel;
+                      return (
+                        <td key={nivel} className="py-1 px-1 text-center">
+                          <button
+                            type="button"
+                            onClick={() => atualizarHabilidade(idx, 'nivel', nivel)}
+                            aria-pressed={selecionado}
+                            className={`w-5 h-5 rounded-full border border-obsidian-900 inline-flex items-center justify-center text-[10px] font-bold ${selecionado
+                                ? 'bg-obsidian-900 text-gold-400'
+                                : 'bg-white text-obsidian-950/60'
+                              }`}
+                          >
+                            {nivel}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+        </section>
 
-          <div>
-            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="border border-obsidian-900/25 rounded-xl p-3 bg-white/60">
+            <label className="block text-xs font-bold uppercase tracking-wider mb-1">
               Dinheiro e Bens
-            </h2>
+            </label>
             <textarea
-              rows={3}
+              rows={5}
               value={dinheiroEBens}
               onChange={(e) => setDinheiroEBens(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md resize-y"
-              placeholder="Itens, moedas (réis), roupas..."
+              placeholder="Moedas, roupas, mochila, rede, ferramentas..."
+              className="w-full px-3 py-2 bg-white border border-obsidian-900/20 rounded-lg text-sm resize-y"
             />
           </div>
 
-          <div>
-            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-              Resistência
+          <div className="border border-obsidian-900/25 rounded-xl p-3 bg-white/60 space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider">Armas</h2>
+              <button
+                type="button"
+                onClick={adicionarLinhaArma}
+                className="px-2 py-0.5 text-xs font-semibold rounded bg-obsidian-900 text-gold-400"
+              >
+                + Arma
+              </button>
             </div>
-            <div className="grid grid-cols-20 gap-1">
-              {resistenciaValores.map((valor, indice) => (
-                <button
-                  key={indice}
-                  className="w-1 h-1 rounded-full bg-gray-200 border border-gray-400 hover:bg-gray-300 transition-colors"
-                  onClick={() => alternarMarcador(resistenciaValores, setResistenciaValores, indice, 20)}
+            {armas.map((arma, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                <input
+                  value={arma.nome}
+                  onChange={(e) => atualizarArma(idx, 'nome', e.target.value)}
+                  placeholder={`Arma ${idx + 1}`}
+                  className="col-span-8 px-2 py-1 bg-white border border-obsidian-900/20 rounded text-xs"
                 />
-              )}
-            </div>
-
-            <div>
-              <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-                Dano Crítico
+                <input
+                  value={arma.dano}
+                  onChange={(e) => atualizarArma(idx, 'dano', e.target.value)}
+                  placeholder="Dano"
+                  className="col-span-4 px-2 py-1 bg-white border border-obsidian-900/20 rounded text-xs text-center"
+                />
               </div>
-              <div className="grid grid-cols-5 gap-1">
-                {danoCriticoValores.map((valor, indice) => (
-                  <button
-                    key={indice}
-                    className="w-1 h-1 rounded-full bg-gray-200 border border-gray-400 hover:bg-gray-300 transition-colors"
-                    onClick={() => alternarMarcador(danoCriticoValores, setDanoCriticoValores, indice, 5)}
-                    aria-label={`Dano crítico ${indice + 1}`}
-                  >
-                    <span className="text-xs">{indice + 1}</span>
-                  </button>
-                })
-              </div>
-              <textarea
-                rows={1}
-                value={anotacoes}
-                onChange={(e) => setAnotacoes(e.target.value)}
-                className="w-full mt-1 px-2 py-1 border border-gray-300 rounded-md resize-y text-xs text-gray-300"
-                placeholder="Anotações..."
-              /></textarea>
-            </div>
+            ))}
           </div>
+        </section>
 
-          <div>
-            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-              Armas
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {armas.map((arma, indice) => (
-                <div key={indice} className="border rounded p-2 text-xs">
-                  <div className="flex justify-between mb-1">
-                    <span>Nome</span>
-                    <span>Dano</span>
-                  </div>
-                  <input
-                    value={arma.nome}
-                    onChange={(e) => atualizarArma(indice, 'nome', e.target.value)}
-                    className="w-full px-1 border-none focus:outline-none text-sm"
-                  />
-                  <input
-                    value={arma.dano}
-                    onChange={(e) => atualizarArma(indice, 'dano', e.target.value)}
-                    className="w-full px-1 border-none focus:outline-none text-sm"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-              Habilidades
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              <div>
-                <label className="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-                  Pontos a gastar
-                </label>
-                <p className="text-xl font-bold" style={{ color: '#10b981' }}>
-                  {resistenciaValores.reduce((a, b) => a + b, 0)}/15
-                </p>
-              </div>
-              {habilidades.map((habilidade, indice) => (
-                <div key={indice} className="border rounded p-1 text-center">
-                  <div className="text-xs font-medium">{habilidade.nome || 'Habilidade'}</div>
-                  <div className="text-sm font-bold" style={{ color: '#10b981' }}>
-                    N{habilidade.nivel}
-                  </div>
-                  <button
-                    className="w-3 h-1 bg-green-500 text-white text-xs rounded mt-1"
-                    onClick={() => atualizarHabilidade(indice, 'nivel', '1')}
-                    title="Nível 1 (Aprendiz, custo 1, +3)"
-                  >
-                    1
-                  </button>
-                  <button
-                    className="w-3 h-1 bg-yellow-500 text-black text-xs rounded mt-1"
-                    onClick={() => atualizarHabilidade(indice, 'nivel', '2')}
-                    title="Nível 2 (Praticante, custo 3, +6)"
-                  >
-                    2
-                  </button>
-                  <button
-                    className="w-3 h-1 bg-red-500 text-white text-xs rounded mt-1"
-                    onClick={() => atualizarHabilidade(indice, 'nivel', '3')}
-                    title="Nível 3 (Mestre, custo 7, +9)"
-                  >
-                    3
-                  </button>
-                </div>
-              ))
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              className="px-6 py-2 bg-primary text-white font-medium rounded-md hover:bg-primary/90 transition-colors"
-            >
-              Salvar Ficha
-            </button>
-          </div>
-        </div>
+        <footer className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-obsidian-900/20">
+          <div className="text-xs font-medium text-obsidian-950/80">{feedback ?? ''}</div>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="px-6 py-2 bg-obsidian-900 text-gold-400 font-semibold rounded-lg hover:bg-obsidian-800 disabled:opacity-50 transition-colors"
+          >
+            {isSaving ? 'Salvando...' : 'Salvar Ficha'}
+          </button>
+        </footer>
       </form>
     </main>
-  </>
+  );
+}
