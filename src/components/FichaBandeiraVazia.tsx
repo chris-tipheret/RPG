@@ -410,6 +410,9 @@ export default function FichaBandeiraVazia({
           <span><strong>Habilidades:</strong> Nível 1 (Custo 1 / +3) · Nível 2 (Custo 3 / +6) · Nível 3 (Custo 7 / +9)</span>
           <span><strong>Energia diária:</strong> 5 / 10 / 20 (conforme nível de Fé, Fôlego ou Ifá)</span>
           <span><strong>Armas:</strong> Bônus/penalidade conforme porte e alcance</span>
+          <span><strong>Descansos Longos:</strong> Fim do dia (recupera Energia/Resistência parcial) · 1 semana · 1 mês · Descanso ruim: penalidade de -1 acumulativo</span>
+          <span><strong>Habilidades Curativas:</strong> Medicina de Campo, Medicina Acadêmica, Herbalismo, Musical/Artística, Comida Silvestre</span>
+          <span><strong>Árvores (Níveis 1–3):</strong> Fé, Fôlego e Ifá exigem nível equivalente na habilidade-base para poderes de Nível 1, 2 ou 3</span>
         </div>
 
         <footer className="rodape">

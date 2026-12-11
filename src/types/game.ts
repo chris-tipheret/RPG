@@ -197,6 +197,35 @@ export interface PlayerProfile {
   updatedAt?: string;
 }
 
+export interface CampaignMap {
+  id: string;
+  campaignId: string;
+  chapterId?: string;
+  title: string;
+  imageUrl: string;
+  gridCols: number;
+  gridRows: number;
+  revealedCells: number[];
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface MapToken {
+  id: string;
+  mapId: string;
+  campaignId: string;
+  kind: 'character' | 'npc';
+  refId: string;
+  label: string;
+  avatarUrl?: string;
+  initials: string;
+  xPercent: number;
+  yPercent: number;
+  visibleToPlayers: boolean;
+  updatedAt?: string;
+}
+
 export interface CampaignMemberInfo {
   userId: string;
   role: RoleType;

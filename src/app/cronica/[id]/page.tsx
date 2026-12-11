@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Campaign,
+  CampaignMap,
   Chapter,
   SubScene,
   Character,
@@ -40,6 +41,7 @@ import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
 import { RecapModal } from '@/components/scene/RecapModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
 import FichaBandeiraVazia, { type DadosFichaBandeira } from '@/components/FichaBandeiraVazia';
+import { CampaignMapBoard } from '@/components/map/CampaignMapBoard';
 import { CharacterWizard } from '@/components/character/CharacterWizard';
 import { LiveSheetPanel } from '@/components/character/LiveSheetPanel';
 import { CodexGrid } from '@/components/codex/CodexGrid';
@@ -237,6 +239,10 @@ export default function ChronicleRoomPage() {
 
       const codexList = await repo.getCodexEntries(campaignId);
       setCodexEntries(codexList);
+      if (repo.getCampaignMaps) {
+        const maps = await repo.getCampaignMaps(campaignId);
+        setCampaignMaps(maps);
+      }
 
       const offList = await repo.getOffGameMessages(campaignId);
       setOffGameMessages(offList);
@@ -365,6 +371,7 @@ export default function ChronicleRoomPage() {
   }, [campaignId, chapter?.id, refreshSnapshot, repo]);
 
   // Personagem ativo baseado na sessão atual
+  const [campaignMaps, setCampaignMaps] = useState<CampaignMap[]>([]);
   const [gmSelectedCharacterId, setGmSelectedCharacterId] = useState<string>('');
   const [isSavingFicha, setIsSavingFicha] = useState(false);
   const [fichaSaveStatus, setFichaSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
@@ -1422,7 +1429,43 @@ export default function ChronicleRoomPage() {
 
         {/* ABA 2: MURAL DE PISTAS & BOLSO SECRETO */}
         {currentTab === 'mural' && (
-          <ClueBoardCanvas
+          <div className="space-y-6">
+            <CampaignMapBoard
+              campaignId={campaign.id}
+              chapterId={chapter?.id}
+              isGm={activeSession.role === 'gm'}
+              activeCharacterId={activeCharacter?.id}
+              characters={characters}
+              npcs={npcs}
+              maps={campaignMaps}
+              onSaveMap={async (map) => {
+                if (!repo.saveCampaignMap) {
+                  throw new Error('Repositório de mapas indisponível.');
+                }
+                const saved = await repo.saveCampaignMap(map);
+                setCampaignMaps((prev) =>
+                  prev.some((m) => m.id === saved.id)
+                    ? prev.map((m) => (m.id === saved.id ? saved : m))
+                    : [saved, ...prev]
+                );
+                return saved;
+              }}
+              onLoadTokens={async (mapId) =>
+                repo.getMapTokens ? repo.getMapTokens(mapId) : []
+              }
+              onUpsertToken={async (token) => {
+                if (!repo.upsertMapToken) {
+                  throw new Error('Repositório de tokens indisponível.');
+                }
+                return repo.upsertMapToken(token);
+              }}
+              onDeleteToken={async (tokenId) => {
+                if (repo.deleteMapToken) {
+                  await repo.deleteMapToken(tokenId);
+                }
+              }}
+            />
+            <ClueBoardCanvas
             clues={clues}
             npcs={npcs}
             characters={characters}
@@ -1440,6 +1483,7 @@ export default function ChronicleRoomPage() {
             onDeleteConnection={handleDeleteConnection}
             onOpenCreateClueModal={() => setShowCreateClueModal(true)}
           />
+          </div>
         )}
 
         {/* ABA 3: FICHA DE PERSONAGEM & WIZARD */}

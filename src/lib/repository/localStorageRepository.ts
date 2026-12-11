@@ -10,8 +10,10 @@ import {
   CodexEntry,
   OffGameMessage,
   CampaignNpc,
+  CampaignMap,
   CampaignMemberInfo,
   CampaignMemberStatus,
+  MapToken,
   PlayerProfile,
   RoleType,
 } from '@/types/game';
@@ -784,6 +786,82 @@ export class LocalStorageRepository implements IChronicleRepository {
     _status: CampaignMemberStatus
   ): Promise<void> {
     // No-op in demo mode
+  }
+
+  async getCampaignMaps(campaignId: string): Promise<CampaignMap[]> {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(`anansi_maps_${campaignId}`);
+      return raw ? (JSON.parse(raw) as CampaignMap[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async saveCampaignMap(
+    map: Omit<CampaignMap, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ): Promise<CampaignMap> {
+    const existing = await this.getCampaignMaps(map.campaignId);
+    const now = new Date().toISOString();
+    const id = map.id ?? `map_${Date.now()}`;
+    const saved: CampaignMap = {
+      ...map,
+      id,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const next = existing.some((m) => m.id === id)
+      ? existing.map((m) => (m.id === id ? saved : m))
+      : [saved, ...existing];
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(`anansi_maps_${map.campaignId}`, JSON.stringify(next));
+    }
+    return saved;
+  }
+
+  async getMapTokens(mapId: string): Promise<MapToken[]> {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(`anansi_map_tokens_${mapId}`);
+      return raw ? (JSON.parse(raw) as MapToken[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async upsertMapToken(
+    token: Omit<MapToken, 'id' | 'updatedAt'> & { id?: string }
+  ): Promise<MapToken> {
+    const existing = await this.getMapTokens(token.mapId);
+    const id = token.id ?? `tok_${token.kind}_${token.refId}`;
+    const saved: MapToken = {
+      ...token,
+      id,
+      updatedAt: new Date().toISOString(),
+    };
+    const next = existing.some((t) => t.id === id || (t.kind === token.kind && t.refId === token.refId))
+      ? existing.map((t) => (t.id === id || (t.kind === token.kind && t.refId === token.refId) ? saved : t))
+      : [...existing, saved];
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(`anansi_map_tokens_${token.mapId}`, JSON.stringify(next));
+    }
+    return saved;
+  }
+
+  async deleteMapToken(tokenId: string): Promise<void> {
+    if (typeof window === 'undefined') return;
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith('anansi_map_tokens_')) {
+        try {
+          const list = JSON.parse(window.localStorage.getItem(key) || '[]') as MapToken[];
+          const filtered = list.filter((t) => t.id !== tokenId);
+          window.localStorage.setItem(key, JSON.stringify(filtered));
+        } catch {
+          // ignore
+        }
+      }
+    }
   }
 
   async resetDemoData(): Promise<void> {

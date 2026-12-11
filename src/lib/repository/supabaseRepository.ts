@@ -11,8 +11,10 @@ import {
   CodexEntry,
   OffGameMessage,
   CampaignNpc,
+  CampaignMap,
   CampaignMemberInfo,
   CampaignMemberStatus,
+  MapToken,
   PlayerProfile,
   RoleType,
 } from '@/types/game';
@@ -1871,6 +1873,194 @@ export class SupabaseRepository implements IChronicleRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));
+  }
+
+  async getCampaignMaps(campaignId: string): Promise<CampaignMap[]> {
+    const { data, error } = await this.db
+      .from('campaign_maps')
+      .select('*')
+      .eq('campaign_id', campaignId)
+      .order('updated_at', { ascending: false });
+
+    if (error || !data) {
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(`anansi_maps_${campaignId}`);
+          return raw ? (JSON.parse(raw) as CampaignMap[]) : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    }
+
+    return data.map((row) => ({
+      id: row.id,
+      campaignId: row.campaign_id,
+      chapterId: row.chapter_id ?? undefined,
+      title: row.title,
+      imageUrl: row.image_url,
+      gridCols: row.grid_cols ?? 5,
+      gridRows: row.grid_rows ?? 5,
+      revealedCells: Array.isArray(row.revealed_cells) ? row.revealed_cells : [],
+      isActive: row.is_active ?? true,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  async saveCampaignMap(
+    map: Omit<CampaignMap, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ): Promise<CampaignMap> {
+    const payload: Record<string, unknown> = {
+      campaign_id: map.campaignId,
+      chapter_id: map.chapterId ?? null,
+      title: map.title,
+      image_url: map.imageUrl,
+      grid_cols: map.gridCols,
+      grid_rows: map.gridRows,
+      revealed_cells: map.revealedCells,
+      is_active: map.isActive,
+      updated_at: new Date().toISOString(),
+    };
+    if (map.id && !map.id.startsWith('map_')) {
+      payload.id = map.id;
+    }
+
+    const { data, error } = await this.db
+      .from('campaign_maps')
+      .upsert(payload)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      // Fallback local se a tabela ainda não existir
+      const id = map.id ?? `map_${Date.now()}`;
+      const saved: CampaignMap = {
+        ...map,
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      if (typeof window !== 'undefined') {
+        const current = await this.getCampaignMaps(map.campaignId);
+        const next = current.some((m) => m.id === id)
+          ? current.map((m) => (m.id === id ? saved : m))
+          : [saved, ...current];
+        window.localStorage.setItem(`anansi_maps_${map.campaignId}`, JSON.stringify(next));
+      }
+      return saved;
+    }
+
+    return {
+      id: data.id,
+      campaignId: data.campaign_id,
+      chapterId: data.chapter_id ?? undefined,
+      title: data.title,
+      imageUrl: data.image_url,
+      gridCols: data.grid_cols ?? 5,
+      gridRows: data.grid_rows ?? 5,
+      revealedCells: Array.isArray(data.revealed_cells) ? data.revealed_cells : [],
+      isActive: data.is_active ?? true,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async getMapTokens(mapId: string): Promise<MapToken[]> {
+    const { data, error } = await this.db
+      .from('map_tokens')
+      .select('*')
+      .eq('map_id', mapId);
+
+    if (error || !data) {
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(`anansi_map_tokens_${mapId}`);
+          return raw ? (JSON.parse(raw) as MapToken[]) : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    }
+
+    return data.map((row) => ({
+      id: row.id,
+      mapId: row.map_id,
+      campaignId: row.campaign_id,
+      kind: row.kind as 'character' | 'npc',
+      refId: row.ref_id,
+      label: row.label,
+      avatarUrl: row.avatar_url ?? undefined,
+      initials: row.initials ?? 'PJ',
+      xPercent: Number(row.x_percent ?? 50),
+      yPercent: Number(row.y_percent ?? 50),
+      visibleToPlayers: row.visible_to_players ?? true,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  async upsertMapToken(
+    token: Omit<MapToken, 'id' | 'updatedAt'> & { id?: string }
+  ): Promise<MapToken> {
+    const payload: Record<string, unknown> = {
+      map_id: token.mapId,
+      campaign_id: token.campaignId,
+      kind: token.kind,
+      ref_id: token.refId,
+      label: token.label,
+      avatar_url: token.avatarUrl ?? null,
+      initials: token.initials,
+      x_percent: token.xPercent,
+      y_percent: token.yPercent,
+      visible_to_players: token.visibleToPlayers,
+      updated_at: new Date().toISOString(),
+    };
+    if (token.id && !token.id.startsWith('tok_')) {
+      payload.id = token.id;
+    }
+
+    const { data, error } = await this.db
+      .from('map_tokens')
+      .upsert(payload)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      const id = token.id ?? `tok_${token.kind}_${token.refId}`;
+      const saved: MapToken = {
+        ...token,
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      if (typeof window !== 'undefined') {
+        const current = await this.getMapTokens(token.mapId);
+        const next = current.some((t) => t.id === id)
+          ? current.map((t) => (t.id === id ? saved : t))
+          : [...current, saved];
+        window.localStorage.setItem(`anansi_map_tokens_${token.mapId}`, JSON.stringify(next));
+      }
+      return saved;
+    }
+
+    return {
+      id: data.id,
+      mapId: data.map_id,
+      campaignId: data.campaign_id,
+      kind: data.kind as 'character' | 'npc',
+      refId: data.ref_id,
+      label: data.label,
+      avatarUrl: data.avatar_url ?? undefined,
+      initials: data.initials ?? 'PJ',
+      xPercent: Number(data.x_percent ?? 50),
+      yPercent: Number(data.y_percent ?? 50),
+      visibleToPlayers: data.visible_to_players ?? true,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async deleteMapToken(tokenId: string): Promise<void> {
+    await this.db.from('map_tokens').delete().eq('id', tokenId);
   }
 
   async updateCampaignMemberRole(

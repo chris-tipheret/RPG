@@ -10,8 +10,10 @@ import {
   CodexEntry,
   OffGameMessage,
   CampaignNpc,
+  CampaignMap,
   CampaignMemberInfo,
   CampaignMemberStatus,
+  MapToken,
   PlayerProfile,
   RoleType,
 } from '@/types/game';
@@ -117,6 +119,13 @@ export interface IChronicleRepository {
   getMyPlayerProfile?(): Promise<PlayerProfile | null>;
   upsertMyPlayerProfile?(profile: Partial<PlayerProfile>): Promise<PlayerProfile>;
   getPlayerProfilesByIds?(userIds: string[]): Promise<PlayerProfile[]>;
+
+  // Mapas com Desbloqueio Progressivo & Tokens
+  getCampaignMaps?(campaignId: string): Promise<CampaignMap[]>;
+  saveCampaignMap?(map: Omit<CampaignMap, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<CampaignMap>;
+  getMapTokens?(mapId: string): Promise<MapToken[]>;
+  upsertMapToken?(token: Omit<MapToken, 'id' | 'updatedAt'> & { id?: string }): Promise<MapToken>;
+  deleteMapToken?(tokenId: string): Promise<void>;
 
   // Utilitário de demonstração
   resetDemoData(): Promise<void>;
