@@ -1564,8 +1564,43 @@ export default function ChronicleRoomPage() {
                     ? isSupabaseConfigured()
                       ? 'Gerencie NPCs, pistas secretas e o andamento do capítulo no Escudo do Mestre, ou crie uma ficha se quiser atuar como personagem.'
                       : 'Utilize o seletor de papéis no topo para assumir a visão de um personagem da mesa demo ou crie uma nova ficha.'
-                    : 'Crie sua ficha histórica em 5 passos rápidos para participar das rolagens 3d6 e receber pistas no seu bolso.'}
+                    : 'Escolha um personagem já pronto abaixo ou crie sua própria ficha agora para participar da mesa.'}
                 </p>
+                {activeSession.role === 'player' && characters.length > 0 && (
+                  <div className="max-w-lg mx-auto space-y-2 pt-2 text-left">
+                    <p className="text-[11px] font-serif font-bold text-gold-300 uppercase tracking-wider text-center">
+                      Escolher personagem já pronto
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {characters.map((char) => (
+                        <button
+                          key={char.id}
+                          type="button"
+                          onClick={() =>
+                            setActiveSession((prev) => ({
+                              ...prev,
+                              characterId: char.id,
+                              characterName: char.name,
+                            }))
+                          }
+                          className="flex items-center justify-between gap-2 bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 hover:border-gold-500/60 rounded-xl px-3 py-2 text-left transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-serif font-bold text-parchment-100 truncate">
+                              {char.name}
+                            </p>
+                            <p className="text-[10px] text-parchment-400 truncate">
+                              {char.historicalConcept || char.playerName}
+                            </p>
+                          </div>
+                          <span className="text-[10px] font-serif font-bold text-gold-400 shrink-0">
+                            Assumir
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="flex flex-wrap justify-center gap-2 pt-1">
                   {activeSession.role === 'gm' && (
                     <button
