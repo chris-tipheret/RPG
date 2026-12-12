@@ -711,115 +711,31 @@ export default function LobbyPage() {
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                          {(() => {
-                            const membership = membershipMap[camp.id];
-                            if (supabaseEnabled && userEmail && membership?.status === 'pending') {
-                              return (
-                                <div className="flex-1 py-2 px-3 bg-amber-950/60 border border-amber-600/50 text-amber-200 font-serif text-xs rounded-xl text-center">
-                                  Aguardando aprovação do Mestre
-                                </div>
-                              );
-                            }
-                            if (supabaseEnabled && userEmail && membership?.status === 'rejected') {
-                              return (
-                                <div className="flex-1 py-2 px-3 bg-crimson-950/60 border border-crimson-700/50 text-crimson-200 font-serif text-xs rounded-xl text-center">
-                                  Pedido recusado
-                                </div>
-                              );
-                            }
-                            if (supabaseEnabled && userEmail && !membership) {
-                              if (requestingCampaignId === camp.id) {
-                                return (
-                                  <div className="flex-1 space-y-2">
-                                    <input
-                                      type="text"
-                                      value={requestNote}
-                                      onChange={(e) => setRequestNote(e.target.value)}
-                                      placeholder="Mensagem opcional ao Mestre..."
-                                      className="w-full bg-obsidian-850 border border-obsidian-600 rounded-lg px-2.5 py-1.5 text-xs text-parchment-100"
-                                    />
-                                    <div className="flex gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          if (!repo.requestCampaignJoin) return;
-                                          setOpeningId(camp.id);
-                                          try {
-                                            const m = await repo.requestCampaignJoin(camp.id, requestNote);
-                                            setMembershipMap((prev) => ({ ...prev, [camp.id]: m }));
-                                            setRequestingCampaignId(null);
-                                            setRequestNote('');
-                                          } catch (err) {
-                                            setCampaignsError(err instanceof Error ? err.message : 'Erro ao solicitar entrada.');
-                                          } finally {
-                                            setOpeningId(null);
-                                          }
-                                        }}
-                                        disabled={openingId === camp.id}
-                                        className="flex-1 py-1.5 bg-gold-500 text-obsidian-950 font-serif font-bold text-xs rounded-lg"
-                                      >
-                                        {openingId === camp.id ? 'Enviando...' : 'Enviar Pedido'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setRequestingCampaignId(null);
-                                          setRequestNote('');
-                                        }}
-                                        className="px-2.5 py-1.5 bg-obsidian-800 text-parchment-300 text-xs rounded-lg"
-                                      >
-                                        Cancelar
-                                      </button>
-                                    </div>
-                                  </div>
+                          <button
+                            type="button"
+                            disabled={openingId === camp.id}
+                            onClick={async () => {
+                              setOpeningId(camp.id);
+                              try {
+                                router.push(`/cronica/${camp.id}`);
+                              } catch (err) {
+                                setCampaignsError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Erro ao entrar na crônica.'
                                 );
+                                setOpeningId(null);
                               }
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => setRequestingCampaignId(camp.id)}
-                                  className="flex-1 py-2 bg-obsidian-800 hover:bg-obsidian-750 border border-gold-500/50 text-gold-300 font-serif font-bold text-xs rounded-xl transition-colors"
-                                >
-                                  Pedir permissão para jogar
-                                </button>
-                              );
-                            }
-                            return (
-                              <button
-                                type="button"
-                                disabled={openingId === camp.id}
-                                onClick={async () => {
-                                  setOpeningId(camp.id);
-                                  try {
-                                    if (supabaseEnabled && !membership) {
-                                      const supaRepo = repo as SupabaseRepository;
-                                      await supaRepo.joinCampaignAsPlayer(
-                                        camp.id,
-                                        userEmail || 'Viajante',
-                                        camp.inviteCode
-                                      );
-                                    }
-                                    router.push(`/cronica/${camp.id}`);
-                                  } catch (err) {
-                                    setCampaignsError(
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Erro ao entrar na crônica.'
-                                    );
-                                    setOpeningId(null);
-                                  }
-                                }}
-                                className="flex-1 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
-                              >
-                                {openingId === camp.id ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Play className="w-3.5 h-3.5 fill-obsidian-950" />
-                                )}
-                                <span>{openingId === camp.id ? 'Entrando...' : 'Abrir Mesa'}</span>
-                              </button>
-                            );
-                          })()}
+                            }}
+                            className="flex-1 py-2 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                          >
+                            {openingId === camp.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5 fill-obsidian-950" />
+                            )}
+                            <span>{openingId === camp.id ? 'Entrando...' : 'Abrir Mesa'}</span>
+                          </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(camp.id)}
