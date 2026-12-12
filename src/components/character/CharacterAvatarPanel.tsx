@@ -125,8 +125,11 @@ export function CharacterAvatarPanel({
               initials
             )}
           </div>
+          <span className="px-1.5 py-0.5 rounded bg-obsidian-950/90 border border-obsidian-700 text-[10px] text-parchment-100 max-w-[100px] truncate">
+            {characterName || 'Personagem'}
+          </span>
           <span className="text-[11px] text-parchment-400 font-serif">
-            Miniatura na Mesa
+            Token na Mesa
           </span>
         </div>
 
@@ -142,7 +145,7 @@ export function CharacterAvatarPanel({
               <span>{isUploading ? 'Enviando...' : 'Enviar Imagem (máx. 5 MB)'}</span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={handleFileChange}
                 className="hidden"
               />
