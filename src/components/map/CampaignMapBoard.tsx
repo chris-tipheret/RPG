@@ -66,6 +66,12 @@ export function CampaignMapBoard({
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingMap, setIsSavingMap] = useState(false);
 
+  // Formulário de criação rápida de NPC na mesa (Mestre)
+  const [showQuickNpcForm, setShowQuickNpcForm] = useState(false);
+  const [quickNpcName, setQuickNpcName] = useState('');
+  const [quickNpcAvatar, setQuickNpcAvatar] = useState('');
+  const [isAddingNpc, setIsAddingNpc] = useState(false);
+
   const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -527,10 +533,86 @@ export function CampaignMapBoard({
           {/* Barra de Tokens (Mestre) */}
           {isGm && (
             <div className="bg-obsidian-900 border border-obsidian-750 rounded-2xl p-3 space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-serif font-bold text-gold-300">
-                <Users className="w-3.5 h-3.5" />
-                <span>Marcadores no Mapa</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-serif font-bold text-gold-300">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Marcadores no Mapa</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickNpcForm((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg bg-crimson-950/60 hover:bg-crimson-900/60 border border-crimson-500/40 text-[11px] font-serif text-crimson-200 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Novo NPC na Mesa</span>
+                </button>
               </div>
+
+              {showQuickNpcForm && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!activeMap || !quickNpcName.trim()) return;
+                    setIsAddingNpc(true);
+                    try {
+                      const nome = quickNpcName.trim();
+                      const saved = await onUpsertToken({
+                        mapId: activeMap.id,
+                        campaignId,
+                        kind: 'npc',
+                        refId: `npc_${Date.now()}`,
+                        label: nome,
+                        avatarUrl: quickNpcAvatar.trim() || undefined,
+                        initials: nome.slice(0, 2).toUpperCase(),
+                        xPercent: 50,
+                        yPercent: 50,
+                        visibleToPlayers: true,
+                      });
+                      setTokens((prev) => [...prev, saved]);
+                      setQuickNpcName('');
+                      setQuickNpcAvatar('');
+                      setShowQuickNpcForm(false);
+                    } finally {
+                      setIsAddingNpc(false);
+                    }
+                  }}
+                  className="bg-obsidian-950 border border-crimson-700/40 rounded-xl p-3 space-y-2"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={quickNpcName}
+                      onChange={(e) => setQuickNpcName(e.target.value)}
+                      placeholder="Nome do NPC..."
+                      className="bg-obsidian-850 border border-obsidian-700 rounded-lg px-2.5 py-1.5 text-xs text-parchment-100"
+                    />
+                    <input
+                      type="url"
+                      value={quickNpcAvatar}
+                      onChange={(e) => setQuickNpcAvatar(e.target.value)}
+                      placeholder="URL do avatar (opcional)"
+                      className="bg-obsidian-850 border border-obsidian-700 rounded-lg px-2.5 py-1.5 text-xs text-parchment-100"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickNpcForm(false)}
+                      className="px-2.5 py-1 rounded-lg bg-obsidian-800 text-[11px] text-parchment-300"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isAddingNpc || !quickNpcName.trim()}
+                      className="px-3 py-1 rounded-lg bg-crimson-700 hover:bg-crimson-600 text-white text-[11px] font-serif font-bold disabled:opacity-50"
+                    >
+                      {isAddingNpc ? 'Adicionando...' : 'Adicionar NPC'}
+                    </button>
+                  </div>
+                </form>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {characters.map((c) => (
                   <button
