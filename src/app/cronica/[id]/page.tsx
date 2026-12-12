@@ -94,6 +94,8 @@ export default function ChronicleRoomPage() {
   const [whatsappCopied, setWhatsappCopied] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
 
   const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
     setToast({ text, tone });
@@ -202,8 +204,13 @@ export default function ChronicleRoomPage() {
 
   // Carregar todos os dados da campanha
   const loadAllData = async () => {
+    setIsInitialLoading(true);
+    setLoadError(null);
     try {
-      const camp = await repo.getCampaign(campaignId);
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Tempo limite excedido ao abrir a crônica (8s).')), 8000)
+      );
+      const camp = await Promise.race([repo.getCampaign(campaignId), timeoutPromise]);
       if (!camp) {
         setNotFound(true);
         return;
@@ -211,43 +218,59 @@ export default function ChronicleRoomPage() {
       setNotFound(false);
       setCampaign(camp);
 
-      const allChapters = await repo.getChapters(campaignId);
+      const [
+        chaptersRes,
+        chapterRes,
+        charsRes,
+        cluesRes,
+        notesRes,
+        connsRes,
+        codexRes,
+        mapsRes,
+        offRes,
+      ] = await Promise.allSettled([
+        repo.getChapters(campaignId),
+        camp.currentChapterId ? repo.getChapter(camp.currentChapterId) : Promise.resolve(null),
+        repo.getCharacters(campaignId),
+        repo.getClues(campaignId),
+        repo.getStickyNotes(campaignId),
+        repo.getBoardConnections(campaignId),
+        repo.getCodexEntries(campaignId),
+        repo.getCampaignMaps ? repo.getCampaignMaps(campaignId) : Promise.resolve([]),
+        repo.getOffGameMessages(campaignId),
+      ]);
+
+      const allChapters = chaptersRes.status === 'fulfilled' ? chaptersRes.value : [];
       setChapters(allChapters);
 
-      const ch = await repo.getChapter(camp.currentChapterId);
+      const ch =
+        (chapterRes.status === 'fulfilled' ? chapterRes.value : null) ??
+        allChapters[0] ??
+        null;
       if (ch) {
         setChapter(ch);
-        const [entries, subs] = await Promise.all([
+        const [entriesRes, subsRes] = await Promise.allSettled([
           repo.getSceneEntries(ch.id),
           repo.getSubScenes(ch.id),
         ]);
-        setSceneEntries(entries);
-        setSubScenes(subs);
+        setSceneEntries(entriesRes.status === 'fulfilled' ? entriesRes.value : []);
+        setSubScenes(subsRes.status === 'fulfilled' ? subsRes.value : []);
       }
 
-      const chars = await repo.getCharacters(campaignId);
-      setCharacters(chars);
-
-      const cList = await repo.getClues(campaignId);
-      setClues(cList);
-
-      const sList = await repo.getStickyNotes(campaignId);
-      setStickyNotes(sList);
-
-      const connList = await repo.getBoardConnections(campaignId);
-      setBoardConnections(connList);
-
-      const codexList = await repo.getCodexEntries(campaignId);
-      setCodexEntries(codexList);
-      if (repo.getCampaignMaps) {
-        const maps = await repo.getCampaignMaps(campaignId);
-        setCampaignMaps(maps);
-      }
-
-      const offList = await repo.getOffGameMessages(campaignId);
-      setOffGameMessages(offList);
+      setCharacters(charsRes.status === 'fulfilled' ? charsRes.value : []);
+      setClues(cluesRes.status === 'fulfilled' ? cluesRes.value : []);
+      setStickyNotes(notesRes.status === 'fulfilled' ? notesRes.value : []);
+      setBoardConnections(connsRes.status === 'fulfilled' ? connsRes.value : []);
+      setCodexEntries(codexRes.status === 'fulfilled' ? codexRes.value : []);
+      setCampaignMaps(mapsRes.status === 'fulfilled' ? mapsRes.value : []);
+      setOffGameMessages(offRes.status === 'fulfilled' ? offRes.value : []);
     } catch (e) {
       console.error('Erro ao carregar dados da crônica:', e);
+      setLoadError(
+        e instanceof Error ? e.message : 'Não foi possível carregar os dados da crônica.'
+      );
+    } finally {
+      setIsInitialLoading(false);
     }
   };
 
@@ -1094,6 +1117,35 @@ export default function ChronicleRoomPage() {
           <p className="text-center text-xs font-serif text-gold-400/70 pt-2">
             Abrindo Dossiê da Crônica...
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError && !campaign) {
+    return (
+      <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-obsidian-900 border border-crimson-700/60 rounded-2xl p-6 text-center space-y-4">
+          <h2 className="font-serif text-lg font-bold text-parchment-100">
+            Não foi possível abrir a crônica
+          </h2>
+          <p className="text-xs text-parchment-300 leading-relaxed">{loadError}</p>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void loadAllData()}
+              className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs"
+            >
+              Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-parchment-200 font-serif text-xs"
+            >
+              Voltar para o Início
+            </button>
+          </div>
         </div>
       </div>
     );
