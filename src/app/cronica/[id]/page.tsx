@@ -41,6 +41,7 @@ import { ChapterDiaryModal } from '@/components/scene/ChapterDiaryModal';
 import { RecapModal } from '@/components/scene/RecapModal';
 import { ClueBoardCanvas } from '@/components/board/ClueBoardCanvas';
 import FichaBandeiraVazia, { type DadosFichaBandeira } from '@/components/FichaBandeiraVazia';
+import { CharacterAvatarPanel } from '@/components/character/CharacterAvatarPanel';
 import { CampaignMapBoard } from '@/components/map/CampaignMapBoard';
 import { CharacterWizard } from '@/components/character/CharacterWizard';
 import { LiveSheetPanel } from '@/components/character/LiveSheetPanel';
@@ -396,6 +397,7 @@ export default function ChronicleRoomPage() {
   // Personagem ativo baseado na sessão atual
   const [campaignMaps, setCampaignMaps] = useState<CampaignMap[]>([]);
   const [gmSelectedCharacterId, setGmSelectedCharacterId] = useState<string>('');
+  const [fichaSubTab, setFichaSubTab] = useState<'ficha' | 'avatar'>('ficha');
   const [isSavingFicha, setIsSavingFicha] = useState(false);
   const [fichaSaveStatus, setFichaSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [fichaSaveError, setFichaSaveError] = useState<string | null>(null);
@@ -1585,24 +1587,67 @@ export default function ChronicleRoomPage() {
             )}
 
             {displayedFichaCharacter ? (
-              <FichaBandeiraVazia
-                key={displayedFichaCharacter.id}
-                characterKey={displayedFichaCharacter.id}
-                chronicleName={campaign.title}
-                initialData={characterToFichaBandeira(displayedFichaCharacter)}
-                onSave={(ficha) => handleSaveFichaBandeira(displayedFichaCharacter, ficha)}
-                onSkillClick={(skillName, _level, bonus) => {
-                  setDicePrefill({
-                    intent: skillName,
-                    situationalMod: bonus,
-                  });
-                  setShowDiceModal(true);
-                }}
-                isSaving={isSavingFicha}
-                saveStatus={fichaSaveStatus}
-                saveError={fichaSaveError}
-                titulo={`Ficha de ${displayedFichaCharacter.name}`}
-              />
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFichaSubTab('ficha')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-serif font-bold border transition-colors ${
+                      fichaSubTab === 'ficha'
+                        ? 'bg-gold-500 text-obsidian-950 border-gold-400'
+                        : 'bg-obsidian-900 text-parchment-300 border-obsidian-750 hover:border-obsidian-600'
+                    }`}
+                  >
+                    Ficha
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFichaSubTab('avatar')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-serif font-bold border transition-colors ${
+                      fichaSubTab === 'avatar'
+                        ? 'bg-gold-500 text-obsidian-950 border-gold-400'
+                        : 'bg-obsidian-900 text-parchment-300 border-obsidian-750 hover:border-obsidian-600'
+                    }`}
+                  >
+                    Avatar
+                  </button>
+                </div>
+
+                {fichaSubTab === 'avatar' ? (
+                  <CharacterAvatarPanel
+                    characterName={displayedFichaCharacter.name}
+                    avatarUrl={displayedFichaCharacter.avatarUrl}
+                    initials={displayedFichaCharacter.avatarInitials}
+                    onChangeAvatarUrl={async (url) => {
+                      const updated = await repo.updateCharacter(displayedFichaCharacter.id, {
+                        avatarUrl: url || undefined,
+                      });
+                      setCharacters((prev) =>
+                        prev.map((c) => (c.id === updated.id ? updated : c))
+                      );
+                    }}
+                  />
+                ) : (
+                  <FichaBandeiraVazia
+                    key={displayedFichaCharacter.id}
+                    characterKey={displayedFichaCharacter.id}
+                    chronicleName={campaign.title}
+                    initialData={characterToFichaBandeira(displayedFichaCharacter)}
+                    onSave={(ficha) => handleSaveFichaBandeira(displayedFichaCharacter, ficha)}
+                    onSkillClick={(skillName, _level, bonus) => {
+                      setDicePrefill({
+                        intent: skillName,
+                        situationalMod: bonus,
+                      });
+                      setShowDiceModal(true);
+                    }}
+                    isSaving={isSavingFicha}
+                    saveStatus={fichaSaveStatus}
+                    saveError={fichaSaveError}
+                    titulo={`Ficha de ${displayedFichaCharacter.name}`}
+                  />
+                )}
+              </div>
             ) : (
               <div className="bg-obsidian-900 border border-obsidian-750 p-6 rounded-2xl text-center space-y-3">
                 <Users className="w-8 h-8 text-gold-500 mx-auto" />

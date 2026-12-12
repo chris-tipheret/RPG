@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { CampaignSettings, Character, SkillId } from '@/types/game';
 import FichaBandeiraVazia, { type DadosFichaBandeira } from '@/components/FichaBandeiraVazia';
+import { CharacterAvatarPanel } from './CharacterAvatarPanel';
 import { X, UserPlus } from 'lucide-react';
 
 interface CharacterWizardProps {
@@ -36,6 +37,8 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   chronicleName,
   onCharacterCreated,
 }) => {
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [wizardTab, setWizardTab] = useState<'ficha' | 'avatar'>('ficha');
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -63,6 +66,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
         playerName: 'Jogador',
         name: nome,
         age: ficha.idade ?? 25,
+        avatarUrl: avatarUrl || undefined,
         avatarInitials: initials,
         historicalConcept: ficha.historico || 'Personagem da Crônica',
         eventBond: ficha.caracteristicas.filter(Boolean).join(' · '),
@@ -119,15 +123,51 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
           </button>
         </div>
 
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-obsidian-800 bg-obsidian-900/60">
+          <button
+            type="button"
+            onClick={() => setWizardTab('ficha')}
+            className={`px-3 py-1 rounded-lg text-xs font-serif font-bold transition-colors ${
+              wizardTab === 'ficha'
+                ? 'bg-gold-500 text-obsidian-950'
+                : 'bg-obsidian-850 text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            Ficha
+          </button>
+          <button
+            type="button"
+            onClick={() => setWizardTab('avatar')}
+            className={`px-3 py-1 rounded-lg text-xs font-serif font-bold transition-colors ${
+              wizardTab === 'avatar'
+                ? 'bg-gold-500 text-obsidian-950'
+                : 'bg-obsidian-850 text-parchment-300 hover:text-parchment-100'
+            }`}
+          >
+            Avatar
+          </button>
+        </div>
+
         <div className="overflow-y-auto flex-1">
-          <FichaBandeiraVazia
-            chronicleName={chronicleName}
-            titulo="Novo Personagem"
-            onSave={handleSave}
-            isSaving={isSaving}
-            saveStatus={saveError ? 'error' : 'idle'}
-            saveError={saveError}
-          />
+          {wizardTab === 'avatar' ? (
+            <div className="p-4">
+              <CharacterAvatarPanel
+                characterName="Novo Personagem"
+                avatarUrl={avatarUrl}
+                initials="PJ"
+                onChangeAvatarUrl={(url) => setAvatarUrl(url)}
+              />
+            </div>
+          ) : (
+            <FichaBandeiraVazia
+              chronicleName={chronicleName}
+              titulo="Novo Personagem"
+              onSave={handleSave}
+              isSaving={isSaving}
+              saveStatus={saveError ? 'error' : 'idle'}
+              saveError={saveError}
+            />
+          )}
         </div>
       </div>
     </div>
