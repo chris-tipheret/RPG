@@ -470,6 +470,12 @@ export function CampaignMapBoard({
               const canMove =
                 isGm || (token.kind === 'character' && token.refId === activeCharacterId);
               const isSelected = selectedTokenId === token.id;
+              const linkedChar =
+                token.kind === 'character'
+                  ? characters.find((c) => c.id === token.refId)
+                  : undefined;
+              const displayAvatar = linkedChar?.avatarUrl || token.avatarUrl;
+              const displayLabel = linkedChar?.name || token.label;
 
               return (
                 <button
@@ -481,7 +487,7 @@ export function CampaignMapBoard({
                       setSelectedTokenId(isSelected ? null : token.id);
                     }
                   }}
-                  title={token.label}
+                  title={displayLabel}
                   style={{
                     left: `${token.xPercent}%`,
                     top: `${token.yPercent}%`,
@@ -499,11 +505,11 @@ export function CampaignMapBoard({
                         : 'border-crimson-400 bg-crimson-950 text-crimson-100'
                     } ${!token.visibleToPlayers && isGm ? 'opacity-50' : ''}`}
                   >
-                    {token.avatarUrl ? (
+                    {displayAvatar ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={token.avatarUrl}
-                        alt={token.label}
+                        src={displayAvatar}
+                        alt={displayLabel}
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -511,7 +517,7 @@ export function CampaignMapBoard({
                     )}
                   </span>
                   <span className="mt-0.5 px-1.5 py-0.5 rounded bg-obsidian-950/90 border border-obsidian-700 text-[9px] text-parchment-100 whitespace-nowrap max-w-[90px] truncate">
-                    {token.label}
+                    {displayLabel}
                   </span>
                 </button>
               );

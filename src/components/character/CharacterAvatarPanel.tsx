@@ -13,7 +13,7 @@ interface CharacterAvatarPanelProps {
 }
 
 const PROMPT_BASE =
-  'Retrato de personagem de RPG histórico, estilo pintura a óleo realista com iluminação dramática de época, busto centralizado, fundo neutro escuro, proporção 1:1 (512x512 a 1024x1024 px), sem texto ou moldura.';
+  'Retrato de personagem de RPG histórico, estilo pintura a óleo realista com iluminação dramática de época, busto centralizado com margem ao redor, fundo neutro escuro, proporção 1:1 (512x512 a 1024x1024 px), sem texto, sem moldura e sem marca d\'água.';
 
 export function CharacterAvatarPanel({
   characterName,
