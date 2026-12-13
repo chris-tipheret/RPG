@@ -470,13 +470,24 @@ export default function JoinByInvitePage() {
         )}
 
         {(status === 'not_found' || status === 'error') && (
-          <div className="bg-crimson-950/50 border border-crimson-700/60 rounded-2xl p-4 text-center space-y-2">
+          <div className="bg-crimson-950/50 border border-crimson-700/60 rounded-2xl p-4 text-center space-y-3">
             <AlertCircle className="w-7 h-7 text-crimson-400 mx-auto" />
             <p className="text-xs text-red-200">
               {status === 'not_found'
                 ? `Nenhuma crônica encontrada com o código "${inviteCode}". Peça ao Mestre para confirmar o código.`
                 : errorMsg}
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                setStatus('loading');
+                void runOnboarding();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Tentar novamente</span>
+            </button>
           </div>
         )}
 

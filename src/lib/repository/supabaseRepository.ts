@@ -307,12 +307,26 @@ export class SupabaseRepository implements IChronicleRepository {
 
   async getCampaignByInviteCode(code: string): Promise<Campaign | null> {
     const normalized = code.trim().toUpperCase();
+    if (!normalized) return null;
+
     const { data, error } = await this.db.rpc('lookup_campaign_by_invite', {
       p_invite_code: normalized,
     });
-    if (error) throw new Error(error.message);
-    const row = Array.isArray(data) ? data[0] : null;
-    return row ? mapCampaign(row) : null;
+    const rpcRow = Array.isArray(data) ? data[0] : null;
+    if (!error && rpcRow) {
+      return mapCampaign(rpcRow);
+    }
+
+    const { data: fallbackRow, error: fallbackError } = await this.db
+      .from('campaigns')
+      .select('*')
+      .ilike('invite_code', normalized)
+      .maybeSingle();
+
+    if (fallbackError && error) {
+      throw new Error(fallbackError.message || error.message);
+    }
+    return fallbackRow ? mapCampaign(fallbackRow) : null;
   }
 
   async createCampaign(
