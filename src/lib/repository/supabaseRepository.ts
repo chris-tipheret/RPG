@@ -794,6 +794,7 @@ export class SupabaseRepository implements IChronicleRepository {
       player_name: character.playerName,
       name: character.name,
       avatar_url: character.avatarUrl || null,
+      map_token_url: character.mapTokenUrl || null,
       avatar_initials: character.avatarInitials,
       historical_concept: character.historicalConcept,
       event_bond: character.eventBond,
@@ -849,6 +850,7 @@ export class SupabaseRepository implements IChronicleRepository {
     if (updates.name !== undefined) payload.name = updates.name;
     if (updates.playerName !== undefined) payload.player_name = updates.playerName;
     if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
+    if (updates.mapTokenUrl !== undefined) payload.map_token_url = updates.mapTokenUrl || null;
     if (updates.avatarInitials !== undefined)
       payload.avatar_initials = updates.avatarInitials;
     if (updates.historicalConcept !== undefined)
@@ -1454,6 +1456,7 @@ export class SupabaseRepository implements IChronicleRepository {
       appearance: row.appearance || '',
       hiddenGoal: row.hidden_goal || '',
       avatarUrl: row.avatar_url || undefined,
+      mapTokenUrl: row.map_token_url || undefined,
       voiceProfile: row.voice_profile || undefined,
       status: row.status === 'archived' ? 'archived' : 'active',
       createdAt: row.created_at,
@@ -1470,6 +1473,7 @@ export class SupabaseRepository implements IChronicleRepository {
         appearance: npc.appearance,
         hidden_goal: npc.hiddenGoal,
         avatar_url: npc.avatarUrl || null,
+        map_token_url: npc.mapTokenUrl || null,
         status: npc.status || 'active',
       })
       .select('*')
@@ -1500,6 +1504,7 @@ export class SupabaseRepository implements IChronicleRepository {
       appearance: data.appearance || '',
       hiddenGoal: data.hidden_goal || '',
       avatarUrl: data.avatar_url || undefined,
+      mapTokenUrl: data.map_token_url || undefined,
       status: data.status === 'archived' ? 'archived' : 'active',
       createdAt: data.created_at,
     };
@@ -1512,6 +1517,7 @@ export class SupabaseRepository implements IChronicleRepository {
     if (updates.appearance !== undefined) payload.appearance = updates.appearance;
     if (updates.hiddenGoal !== undefined) payload.hidden_goal = updates.hiddenGoal;
     if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl || null;
+    if (updates.mapTokenUrl !== undefined) payload.map_token_url = updates.mapTokenUrl || null;
     if (updates.status !== undefined) payload.status = updates.status;
 
     if (!isUuid(id) && typeof window !== 'undefined' && updates.campaignId) {
@@ -1538,6 +1544,7 @@ export class SupabaseRepository implements IChronicleRepository {
       appearance: data.appearance || '',
       hiddenGoal: data.hidden_goal || '',
       avatarUrl: data.avatar_url || undefined,
+      mapTokenUrl: data.map_token_url || undefined,
       status: data.status === 'archived' ? 'archived' : 'active',
       createdAt: data.created_at,
     };

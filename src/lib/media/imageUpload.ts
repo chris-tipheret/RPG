@@ -46,10 +46,14 @@ async function compressImageToBlobAndDataUrl(
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const outputMime =
+          file.type === 'image/png' || file.type === 'image/webp'
+            ? file.type
+            : 'image/jpeg';
+        const dataUrl = canvas.toDataURL(outputMime, quality);
         canvas.toBlob(
           (blob) => resolve({ dataUrl, blob: blob || file }),
-          'image/jpeg',
+          outputMime,
           quality
         );
       };

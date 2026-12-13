@@ -38,6 +38,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
   onCharacterCreated,
 }) => {
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [mapTokenUrl, setMapTokenUrl] = useState('');
   const [wizardTab, setWizardTab] = useState<'ficha' | 'avatar'>('ficha');
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -67,6 +68,7 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
         name: nome,
         age: ficha.idade ?? 25,
         avatarUrl: avatarUrl || undefined,
+        mapTokenUrl: mapTokenUrl || undefined,
         avatarInitials: initials,
         historicalConcept: ficha.historico || 'Personagem da Crônica',
         eventBond: ficha.caracteristicas.filter(Boolean).join(' · '),
@@ -154,8 +156,10 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
               <CharacterAvatarPanel
                 characterName="Novo Personagem"
                 avatarUrl={avatarUrl}
+                mapTokenUrl={mapTokenUrl}
                 initials="PJ"
                 onChangeAvatarUrl={(url) => setAvatarUrl(url)}
+                onChangeMapTokenUrl={(url) => setMapTokenUrl(url)}
               />
             </div>
           ) : (

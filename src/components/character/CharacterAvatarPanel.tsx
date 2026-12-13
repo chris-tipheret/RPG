@@ -7,8 +7,10 @@ import { Check, Copy, ImagePlus, Loader2, Sparkles, User } from 'lucide-react';
 interface CharacterAvatarPanelProps {
   characterName: string;
   avatarUrl?: string;
+  mapTokenUrl?: string;
   initials: string;
   onChangeAvatarUrl: (url: string) => Promise<void> | void;
+  onChangeMapTokenUrl?: (url: string) => Promise<void> | void;
   readOnly?: boolean;
 }
 
@@ -18,12 +20,16 @@ const PROMPT_BASE =
 export function CharacterAvatarPanel({
   characterName,
   avatarUrl = '',
+  mapTokenUrl = '',
   initials,
   onChangeAvatarUrl,
+  onChangeMapTokenUrl,
   readOnly = false,
 }: CharacterAvatarPanelProps) {
   const [urlInput, setUrlInput] = useState(avatarUrl);
+  const [tokenUrlInput, setTokenUrlInput] = useState(mapTokenUrl);
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingToken, setIsUploadingToken] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
@@ -173,6 +179,122 @@ export function CharacterAvatarPanel({
           </div>
         )}
       </div>
+
+      {/* Orientação e Prompt-base */}
+      {onChangeMapTokenUrl && (
+        <div className="border-t border-obsidian-800 pt-5 space-y-3">
+          <h3 className="text-xs font-serif font-bold text-gold-300 uppercase tracking-wider">
+            2. Avatar / Token no Mapa (Aba MESA — suporta PNG transparente)
+          </h3>
+          <div className="flex flex-col sm:flex-row items-center gap-4">
+            <div
+              className="w-20 h-20 rounded-xl border border-gold-500/50 overflow-hidden flex items-center justify-center shrink-0"
+              style={{
+                backgroundImage:
+                  'linear-gradient(45deg, #1b1815 25%, transparent 25%), linear-gradient(-45deg, #1b1815 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1815 75%), linear-gradient(-45deg, transparent 75%, #1b1815 75%)',
+                backgroundSize: '14px 14px',
+                backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0px',
+                backgroundColor: '#2a2520',
+              }}
+            >
+              {(tokenUrlInput.trim() || mapTokenUrl) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={tokenUrlInput.trim() || mapTokenUrl}
+                  alt="Token do Mapa"
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <span className="text-[11px] text-parchment-400 font-serif">Sem token</span>
+              )}
+            </div>
+
+            {!readOnly && (
+              <div className="flex-1 w-full space-y-2.5">
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs cursor-pointer">
+                    {isUploadingToken ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isUploadingToken ? 'Enviando...' : 'Enviar Token PNG'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setIsUploadingToken(true);
+                        setErrorMsg('');
+                        setSavedMsg('');
+                        try {
+                          const uploaded = await uploadOrCompressImage(file, 'avatars');
+                          setTokenUrlInput(uploaded);
+                          await onChangeMapTokenUrl(uploaded);
+                          setSavedMsg('Token do mapa atualizado.');
+                        } catch (err) {
+                          setErrorMsg(
+                            err instanceof Error ? err.message : 'Erro ao enviar token.'
+                          );
+                        } finally {
+                          setIsUploadingToken(false);
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const source = urlInput.trim() || avatarUrl;
+                      setTokenUrlInput(source);
+                      await onChangeMapTokenUrl(source);
+                      setSavedMsg('Token definido igual ao Avatar.');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-xs text-parchment-200 font-serif"
+                  >
+                    Usar mesmo do Avatar
+                  </button>
+                  {(tokenUrlInput.trim() || mapTokenUrl) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setTokenUrlInput('');
+                        await onChangeMapTokenUrl('');
+                        setSavedMsg('Token removido.');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-crimson-950/60 border border-crimson-700/60 text-xs text-crimson-200 font-serif"
+                    >
+                      Remover Token
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={tokenUrlInput}
+                    onChange={(e) => setTokenUrlInput(e.target.value)}
+                    placeholder="Ou cole a URL do token..."
+                    className="flex-1 bg-obsidian-850 border border-obsidian-650 focus:border-gold-500 rounded-xl px-3 py-1.5 text-xs text-parchment-100 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onChangeMapTokenUrl(tokenUrlInput.trim());
+                      setSavedMsg('URL do token salva.');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-obsidian-800 border border-gold-500/40 text-gold-300 text-xs font-serif font-bold"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Orientação e Prompt-base */}
       <div className="bg-obsidian-950/80 border border-obsidian-800 rounded-xl p-3.5 space-y-2">

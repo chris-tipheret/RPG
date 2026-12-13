@@ -204,7 +204,7 @@ export function CampaignMapBoard({
       kind: 'character',
       refId: char.id,
       label: char.name,
-      avatarUrl: char.avatarUrl,
+      avatarUrl: char.mapTokenUrl || char.avatarUrl,
       initials: char.avatarInitials || char.name.slice(0, 2).toUpperCase(),
       xPercent: 50,
       yPercent: 50,
@@ -224,7 +224,7 @@ export function CampaignMapBoard({
       kind: 'npc',
       refId: npc.id,
       label: npc.name,
-      avatarUrl: npc.avatarUrl,
+      avatarUrl: npc.mapTokenUrl || npc.avatarUrl,
       initials: npc.name.slice(0, 2).toUpperCase(),
       xPercent: 50,
       yPercent: 50,
@@ -480,7 +480,8 @@ export function CampaignMapBoard({
                 token.kind === 'character'
                   ? characters.find((c) => c.id === token.refId)
                   : undefined;
-              const displayAvatar = linkedChar?.avatarUrl || token.avatarUrl;
+              const displayAvatar =
+                linkedChar?.mapTokenUrl || linkedChar?.avatarUrl || token.avatarUrl;
               const displayLabel = linkedChar?.name || token.label;
 
               return (

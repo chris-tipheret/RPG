@@ -190,6 +190,7 @@ export interface PlayerProfile {
   userId: string;
   displayName: string;
   avatarUrl?: string;
+  mapTokenUrl?: string;
   bio: string;
   playstyleTags: string[];
   openToTables: boolean;
@@ -219,6 +220,7 @@ export interface MapToken {
   refId: string;
   label: string;
   avatarUrl?: string;
+  mapTokenUrl?: string;
   initials: string;
   xPercent: number;
   yPercent: number;
@@ -272,6 +274,7 @@ export interface Character {
   name: string;
   age: number;
   avatarUrl?: string;
+  mapTokenUrl?: string;
   avatarInitials: string;
 
   // Bloco 1: Identidade & Ancoragem Histórica
@@ -391,6 +394,7 @@ export interface CampaignNpc {
   appearance: string;
   hiddenGoal: string;
   avatarUrl?: string;
+  mapTokenUrl?: string;
   voiceProfile?: VoiceProfile;
   status: 'active' | 'archived';
   createdAt?: string;

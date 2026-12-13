@@ -1617,10 +1617,19 @@ export default function ChronicleRoomPage() {
                   <CharacterAvatarPanel
                     characterName={displayedFichaCharacter.name}
                     avatarUrl={displayedFichaCharacter.avatarUrl}
+                    mapTokenUrl={displayedFichaCharacter.mapTokenUrl}
                     initials={displayedFichaCharacter.avatarInitials}
                     onChangeAvatarUrl={async (url) => {
                       const updated = await repo.updateCharacter(displayedFichaCharacter.id, {
                         avatarUrl: url || undefined,
+                      });
+                      setCharacters((prev) =>
+                        prev.map((c) => (c.id === updated.id ? updated : c))
+                      );
+                    }}
+                    onChangeMapTokenUrl={async (url) => {
+                      const updated = await repo.updateCharacter(displayedFichaCharacter.id, {
+                        mapTokenUrl: url || undefined,
                       });
                       setCharacters((prev) =>
                         prev.map((c) => (c.id === updated.id ? updated : c))
