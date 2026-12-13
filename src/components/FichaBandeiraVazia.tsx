@@ -410,6 +410,9 @@ export default function FichaBandeiraVazia({
           <span><strong>Habilidades:</strong> Nível 1 (Custo 1 / +3) · Nível 2 (Custo 3 / +6) · Nível 3 (Custo 7 / +9)</span>
           <span><strong>Energia diária:</strong> 5 / 10 / 20 (conforme nível de Fé, Fôlego ou Ifá)</span>
           <span><strong>Armas:</strong> Bônus/penalidade conforme porte e alcance</span>
+          <span><strong>Façanhas:</strong> Fácil 12 · Intermediária 15 · Difícil 18 · Lendária 21</span>
+          <span><strong>Poderes Sobrenaturais:</strong> Nível 1 = Fácil (1 Energia) · Nível 2 = Intermediário (2 Energia) · Nível 3 = Difícil (4 Energia)</span>
+          <span><strong>Armaduras:</strong> Gibão/Peitoral/Couraça +1 Defesa Passiva (0 mãos) · Capacete +1 Defesa Passiva (0 mãos) · Escudo +1 Defesa Ativa (1 mão)</span>
           <span><strong>Descansos Longos:</strong> Fim do dia (recupera Energia/Resistência parcial) · 1 semana · 1 mês · Descanso ruim: penalidade de -1 acumulativo</span>
           <span><strong>Habilidades Curativas:</strong> Medicina de Campo, Medicina Acadêmica, Herbalismo, Musical/Artística, Comida Silvestre</span>
           <span><strong>Árvores (Níveis 1–3):</strong> Fé, Fôlego e Ifá exigem nível equivalente na habilidade-base para poderes de Nível 1, 2 ou 3</span>

@@ -505,6 +505,18 @@ export const DiceRoller3d6Modal: React.FC<DiceRoller3d6ModalProps> = ({
                 <span className="font-mono font-extrabold text-2xl text-gold-400">
                   {currentResult.total}
                 </span>
+                <span className="block text-[10px] font-serif text-gold-300/90 mt-0.5">
+                  Façanha:{' '}
+                  {currentResult.total >= 21
+                    ? 'Lendária (21+)'
+                    : currentResult.total >= 18
+                      ? 'Difícil (18+)'
+                      : currentResult.total >= 15
+                        ? 'Intermediária (15+)'
+                        : currentResult.total >= 12
+                          ? 'Fácil (12+)'
+                          : 'Abaixo de 12'}
+                </span>
               </div>
             </div>
 
