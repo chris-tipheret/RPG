@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { getBrowserSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   consumePostLoginRedirect,
+  sanitizeNextPath,
   savePostLoginRedirect,
   translateAuthError,
 } from '@/lib/supabase/authHelpers';
@@ -24,8 +25,7 @@ import {
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get('next') || '/';
-  const safeNext = nextPath.startsWith('/') ? nextPath : '/';
+  const safeNext = sanitizeNextPath(searchParams.get('next'));
   const urlError = searchParams.get('error_description') || searchParams.get('error');
 
   const [authMode, setAuthMode] = useState<'password' | 'magic'>('password');

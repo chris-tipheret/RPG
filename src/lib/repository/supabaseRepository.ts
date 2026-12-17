@@ -17,6 +17,7 @@ import {
   MapToken,
   PlayerProfile,
   RoleType,
+  BandeiraSheetData,
 } from '@/types/game';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
 import { ChronicleSnapshot, IChronicleRepository } from './types';
@@ -78,9 +79,12 @@ function mapChapter(row: any): Chapter {
 }
 
 function readLiveSheetFallback(charId: string): {
+  age?: number;
+  mapTokenUrl?: string;
   woundsCurrent?: number;
   woundsMax?: number;
   inventory?: Character['inventory'];
+  sheetData?: BandeiraSheetData;
 } {
   if (typeof window === 'undefined') return {};
   try {
@@ -96,9 +100,12 @@ function saveLiveSheetFallback(charId: string, updates: Partial<Character>) {
   try {
     const prev = readLiveSheetFallback(charId);
     const next = {
+      age: updates.age ?? prev.age,
+      mapTokenUrl: updates.mapTokenUrl ?? prev.mapTokenUrl,
       woundsCurrent: updates.woundsCurrent ?? prev.woundsCurrent,
       woundsMax: updates.woundsMax ?? prev.woundsMax,
       inventory: updates.inventory ?? prev.inventory,
+      sheetData: updates.sheetData ?? prev.sheetData,
     };
     localStorage.setItem(`dossie1808_live_sheet_${charId}`, JSON.stringify(next));
   } catch {}
@@ -107,7 +114,8 @@ function saveLiveSheetFallback(charId: string, updates: Partial<Character>) {
 function mapCharacter(row: any): Character {
   const hasDbLiveCols =
     row.wounds_current !== undefined || row.inventory !== undefined;
-  const fallback = hasDbLiveCols ? {} : readLiveSheetFallback(row.id);
+  const fallbackAll = readLiveSheetFallback(row.id);
+  const fallback = hasDbLiveCols ? {} : fallbackAll;
 
   return {
     id: row.id,
@@ -115,8 +123,9 @@ function mapCharacter(row: any): Character {
     playerId: row.player_id,
     playerName: row.player_name,
     name: row.name,
-    age: row.age || 0,
+    age: Number(row.age ?? fallbackAll.age ?? 0),
     avatarUrl: row.avatar_url || undefined,
+    mapTokenUrl: row.map_token_url || fallbackAll.mapTokenUrl || undefined,
     avatarInitials: row.avatar_initials,
     historicalConcept: row.historical_concept,
     eventBond: row.event_bond,
@@ -144,6 +153,10 @@ function mapCharacter(row: any): Character {
       : [],
     conditions: row.conditions || [],
     voiceProfile: row.voice_profile || undefined,
+    sheetData:
+      (row.sheet_data as BandeiraSheetData | null | undefined) ??
+      fallbackAll.sheetData ??
+      undefined,
   };
 }
 
@@ -793,6 +806,7 @@ export class SupabaseRepository implements IChronicleRepository {
       player_id: resolvedPlayerId,
       player_name: character.playerName,
       name: character.name,
+      age: character.age ?? 0,
       avatar_url: character.avatarUrl || null,
       map_token_url: character.mapTokenUrl || null,
       avatar_initials: character.avatarInitials,
@@ -810,8 +824,11 @@ export class SupabaseRepository implements IChronicleRepository {
       wounds_max: character.woundsMax ?? 3,
       inventory: character.inventory || [],
       conditions: character.conditions || [],
+      voice_profile: character.voiceProfile ?? null,
+      sheet_data: character.sheetData ?? null,
     };
 
+    let usedInsertFallback = false;
     let { data, error } = await this.db
       .from('characters')
       .insert(insertPayload)
@@ -820,12 +837,25 @@ export class SupabaseRepository implements IChronicleRepository {
 
     if (
       error &&
-      (error.message.includes('wounds_') || error.message.includes('inventory'))
+      isMissingColumnError(error, [
+        'age',
+        'sheet_data',
+        'map_token_url',
+        'wounds_current',
+        'wounds_max',
+        'inventory',
+        'voice_profile',
+      ])
     ) {
+      usedInsertFallback = true;
       const fallbackPayload = { ...insertPayload };
+      delete fallbackPayload.age;
+      delete fallbackPayload.sheet_data;
+      delete fallbackPayload.map_token_url;
       delete fallbackPayload.wounds_current;
       delete fallbackPayload.wounds_max;
       delete fallbackPayload.inventory;
+      delete fallbackPayload.voice_profile;
       const retry = await this.db
         .from('characters')
         .insert(fallbackPayload)
@@ -837,6 +867,9 @@ export class SupabaseRepository implements IChronicleRepository {
 
     if (error) throw new Error(error.message);
     if (!data) throw new Error('Ficha criada, mas dados não retornados');
+    if (usedInsertFallback) {
+      saveLiveSheetFallback(data.id, character);
+    }
     const created = await this.getCharacter(data.id);
     if (!created) throw new Error('Ficha criada, mas não foi possível relê-la pela view segura.');
     return created;
@@ -848,6 +881,7 @@ export class SupabaseRepository implements IChronicleRepository {
   ): Promise<Character> {
     const payload: Record<string, unknown> = {};
     if (updates.name !== undefined) payload.name = updates.name;
+    if (updates.age !== undefined) payload.age = updates.age;
     if (updates.playerName !== undefined) payload.player_name = updates.playerName;
     if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
     if (updates.mapTokenUrl !== undefined) payload.map_token_url = updates.mapTokenUrl || null;
@@ -873,6 +907,7 @@ export class SupabaseRepository implements IChronicleRepository {
     if (updates.inventory !== undefined) payload.inventory = updates.inventory;
     if (updates.conditions !== undefined) payload.conditions = updates.conditions;
     if (updates.voiceProfile !== undefined) payload.voice_profile = updates.voiceProfile;
+    if (updates.sheetData !== undefined) payload.sheet_data = updates.sheetData;
 
     let { data, error } = await this.db
       .from('characters')
@@ -883,12 +918,21 @@ export class SupabaseRepository implements IChronicleRepository {
 
     if (
       error &&
-      (error.message.includes('wounds_') ||
-        error.message.includes('inventory') ||
-        isMissingColumnError(error, ['voice_profile']))
+      isMissingColumnError(error, [
+        'age',
+        'sheet_data',
+        'map_token_url',
+        'wounds_current',
+        'wounds_max',
+        'inventory',
+        'voice_profile',
+      ])
     ) {
       saveLiveSheetFallback(id, updates);
       const fallbackPayload = { ...payload };
+      delete fallbackPayload.age;
+      delete fallbackPayload.sheet_data;
+      delete fallbackPayload.map_token_url;
       delete fallbackPayload.wounds_current;
       delete fallbackPayload.wounds_max;
       delete fallbackPayload.inventory;
@@ -904,16 +948,20 @@ export class SupabaseRepository implements IChronicleRepository {
         data = retry.data;
         error = retry.error;
       } else {
-        if (!data) throw new Error('Dados não disponíveis para atualização');
-        const current = await this.getCharacter(data.id);
-        if (current) {
-          return {
-            ...current,
-            woundsCurrent: updates.woundsCurrent ?? current.woundsCurrent,
-            woundsMax: updates.woundsMax ?? current.woundsMax,
-            inventory: updates.inventory ?? current.inventory,
-          };
+        const current = await this.getCharacter(id);
+        if (!current) {
+          throw new Error('Dados não disponíveis para atualização');
         }
+        return {
+          ...current,
+          age: updates.age ?? current.age,
+          mapTokenUrl: updates.mapTokenUrl ?? current.mapTokenUrl,
+          woundsCurrent: updates.woundsCurrent ?? current.woundsCurrent,
+          woundsMax: updates.woundsMax ?? current.woundsMax,
+          inventory: updates.inventory ?? current.inventory,
+          voiceProfile: updates.voiceProfile ?? current.voiceProfile,
+          sheetData: updates.sheetData ?? current.sheetData,
+        };
       }
     }
 
@@ -2174,6 +2222,36 @@ export class SupabaseRepository implements IChronicleRepository {
           event: '*',
           schema: 'public',
           table: 'characters',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'campaign_maps',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'map_tokens',
+          filter: `campaign_id=eq.${campaignId}`,
+        },
+        onSyncNeeded
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'codex_entries',
           filter: `campaign_id=eq.${campaignId}`,
         },
         onSyncNeeded

@@ -409,6 +409,9 @@ export default function ChronicleRoomPage() {
       : activeCharacter ?? characters.find((c) => c.playerId === activeSession.playerId);
 
   const characterToFichaBandeira = (char: Character): Partial<DadosFichaBandeira> => {
+    if (char.sheetData) {
+      return char.sheetData;
+    }
     const savedEntry = char.inventory?.find((item) => item.id === '__ficha_bandeira__');
     if (savedEntry?.note) {
       try {
@@ -447,16 +450,8 @@ export default function ChronicleRoomPage() {
         historicalConcept: ficha.historico,
         breathCurrent: ficha.resistenciaMarcada,
         woundsCurrent: ficha.danoCriticoMarcado,
-        inventory: [
-          ...otherInventory,
-          {
-            id: '__ficha_bandeira__',
-            name: '__ficha_bandeira__',
-            category: 'documento' as NonNullable<Character['inventory']>[number]['category'],
-            quantity: 1,
-            note: JSON.stringify(ficha),
-          },
-        ],
+        inventory: otherInventory,
+        sheetData: ficha,
       });
       setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
       setFichaSaveStatus('saved');
@@ -1099,6 +1094,38 @@ export default function ChronicleRoomPage() {
     );
   }
 
+  if (loadError || (!isInitialLoading && (!campaign || !chapter))) {
+    return (
+      <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-obsidian-900 border border-crimson-700/60 rounded-2xl p-6 text-center space-y-4">
+          <h2 className="font-serif text-lg font-bold text-parchment-100">
+            Não foi possível abrir a crônica
+          </h2>
+          <p className="text-xs text-parchment-300 leading-relaxed">
+            {loadError ||
+              'A crônica ou seu capítulo inicial ainda não está acessível para sua conta.'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void loadAllData()}
+              className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs"
+            >
+              Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-parchment-200 font-serif text-xs"
+            >
+              Voltar para o Início
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!campaign || !chapter) {
     return (
       <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex flex-col">
@@ -1119,35 +1146,6 @@ export default function ChronicleRoomPage() {
           <p className="text-center text-xs font-serif text-gold-400/70 pt-2">
             Abrindo Dossiê da Crônica...
           </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError && !campaign) {
-    return (
-      <div className="min-h-screen bg-obsidian-950 text-parchment-200 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-obsidian-900 border border-crimson-700/60 rounded-2xl p-6 text-center space-y-4">
-          <h2 className="font-serif text-lg font-bold text-parchment-100">
-            Não foi possível abrir a crônica
-          </h2>
-          <p className="text-xs text-parchment-300 leading-relaxed">{loadError}</p>
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => void loadAllData()}
-              className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-serif font-bold text-xs"
-            >
-              Tentar novamente
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/')}
-              className="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-750 border border-obsidian-600 text-parchment-200 font-serif text-xs"
-            >
-              Voltar para o Início
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -1672,41 +1670,49 @@ export default function ChronicleRoomPage() {
                       : 'Utilize o seletor de papéis no topo para assumir a visão de um personagem da mesa demo ou crie uma nova ficha.'
                     : 'Escolha um personagem já pronto abaixo ou crie sua própria ficha agora para participar da mesa.'}
                 </p>
-                {activeSession.role === 'player' && characters.length > 0 && (
-                  <div className="max-w-lg mx-auto space-y-2 pt-2 text-left">
-                    <p className="text-[11px] font-serif font-bold text-gold-300 uppercase tracking-wider text-center">
-                      Escolher personagem já pronto
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {characters.map((char) => (
-                        <button
-                          key={char.id}
-                          type="button"
-                          onClick={() =>
-                            setActiveSession((prev) => ({
-                              ...prev,
-                              characterId: char.id,
-                              characterName: char.name,
-                            }))
-                          }
-                          className="flex items-center justify-between gap-2 bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 hover:border-gold-500/60 rounded-xl px-3 py-2 text-left transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-serif font-bold text-parchment-100 truncate">
-                              {char.name}
-                            </p>
-                            <p className="text-[10px] text-parchment-400 truncate">
-                              {char.historicalConcept || char.playerName}
-                            </p>
-                          </div>
-                          <span className="text-[10px] font-serif font-bold text-gold-400 shrink-0">
-                            Assumir
-                          </span>
-                        </button>
-                      ))}
+                {activeSession.role === 'player' &&
+                  characters.some(
+                    (c) => !isSupabaseConfigured() || c.playerId === activeSession.playerId
+                  ) && (
+                    <div className="max-w-lg mx-auto space-y-2 pt-2 text-left">
+                      <p className="text-[11px] font-serif font-bold text-gold-300 uppercase tracking-wider text-center">
+                        Escolher personagem já pronto
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {characters
+                          .filter(
+                            (char) =>
+                              !isSupabaseConfigured() || char.playerId === activeSession.playerId
+                          )
+                          .map((char) => (
+                            <button
+                              key={char.id}
+                              type="button"
+                              onClick={() =>
+                                setActiveSession((prev) => ({
+                                  ...prev,
+                                  characterId: char.id,
+                                  characterName: char.name,
+                                }))
+                              }
+                              className="flex items-center justify-between gap-2 bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 hover:border-gold-500/60 rounded-xl px-3 py-2 text-left transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-serif font-bold text-parchment-100 truncate">
+                                  {char.name}
+                                </p>
+                                <p className="text-[10px] text-parchment-400 truncate">
+                                  {char.historicalConcept || char.playerName}
+                                </p>
+                              </div>
+                              <span className="text-[10px] font-serif font-bold text-gold-400 shrink-0">
+                                Assumir
+                              </span>
+                            </button>
+                          ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
                 <div className="flex flex-wrap justify-center gap-2 pt-1">
                   {activeSession.role === 'gm' && (
                     <button

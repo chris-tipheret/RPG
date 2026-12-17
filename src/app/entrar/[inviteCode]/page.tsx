@@ -80,22 +80,7 @@ export default function JoinByInvitePage() {
       const user = userData.user;
 
       if (!user) {
-        const camp = await repo.getCampaignByInviteCode(inviteCode);
-        if (!camp) {
-          setStatus('not_found');
-          return;
-        }
-        if (typeof window !== 'undefined') {
-          window.localStorage.setItem(
-            `dossie_session_${camp.id}`,
-            JSON.stringify({
-              role: 'player',
-              playerId: `guest_${Date.now()}`,
-              playerName: 'Jogador Teste',
-            })
-          );
-        }
-        router.replace(`/cronica/${camp.id}`);
+        setStatus('needs_auth');
         return;
       }
 

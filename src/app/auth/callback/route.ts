@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { sanitizeNextPath } from '@/lib/supabase/authHelpers';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -13,8 +14,13 @@ export async function GET(request: Request) {
 
   const rawNext =
     searchParams.get('next') || cookieStore.get('dossie_next')?.value || '/';
-  const decodedNext = decodeURIComponent(rawNext);
-  const safeNext = decodedNext.startsWith('/') ? decodedNext : '/';
+  let decodedNext = '/';
+  try {
+    decodedNext = decodeURIComponent(rawNext);
+  } catch {
+    decodedNext = '/';
+  }
+  const safeNext = sanitizeNextPath(decodedNext);
 
   if (!isSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}${safeNext}`);

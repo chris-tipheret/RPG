@@ -86,15 +86,8 @@ export const CharacterWizard: React.FC<CharacterWizardProps> = ({
         breathMax: 20,
         woundsCurrent: ficha.danoCriticoMarcado,
         woundsMax: 6,
-        inventory: [
-          {
-            id: '__ficha_bandeira__',
-            name: '__ficha_bandeira__',
-            category: 'documento',
-            quantity: 1,
-            note: JSON.stringify(ficha),
-          },
-        ],
+        inventory: [],
+        sheetData: ficha,
         conditions: [],
       });
       onClose();

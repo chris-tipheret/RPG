@@ -1,7 +1,20 @@
 const POST_LOGIN_KEY = 'dossie_post_login_next';
 
+export function sanitizeNextPath(nextPath: string | null | undefined): string {
+  if (!nextPath) return '/';
+  const trimmed = nextPath.trim();
+  if (
+    trimmed.startsWith('/') &&
+    !trimmed.startsWith('//') &&
+    !trimmed.startsWith('/\\')
+  ) {
+    return trimmed;
+  }
+  return '/';
+}
+
 export function savePostLoginRedirect(nextPath: string): void {
-  const safeNext = nextPath.startsWith('/') ? nextPath : '/';
+  const safeNext = sanitizeNextPath(nextPath);
   if (typeof document !== 'undefined') {
     document.cookie = `dossie_next=${encodeURIComponent(
       safeNext
@@ -22,7 +35,8 @@ export function consumePostLoginRedirect(): string | null {
     const val = localStorage.getItem(POST_LOGIN_KEY);
     if (val) {
       localStorage.removeItem(POST_LOGIN_KEY);
-      return val.startsWith('/') && val !== '/' ? val : null;
+      const safeVal = sanitizeNextPath(val);
+      return safeVal !== '/' ? safeVal : null;
     }
   } catch {
     // Ignora

@@ -266,6 +266,34 @@ export interface Chapter {
   customMusicTitle?: string;
 }
 
+export type BandeiraSkillLevel = 1 | 2 | 3;
+export type BandeiraDefenseType = 'passiva' | 'ativa' | '';
+
+export interface BandeiraSkillEntry {
+  nome: string;
+  nivel: BandeiraSkillLevel | null;
+}
+
+export interface BandeiraWeaponEntry {
+  nome: string;
+  dano: string;
+}
+
+export interface BandeiraSheetData {
+  nome: string;
+  idade: number | null;
+  caracteristicas: string[];
+  historico: string;
+  resistenciaMarcada: number;
+  danoCriticoMarcado: number;
+  defesa: BandeiraDefenseType;
+  energia: string;
+  pontosAGastar: string;
+  habilidades: BandeiraSkillEntry[];
+  dinheiroEBens: string;
+  armas: BandeiraWeaponEntry[];
+}
+
 export interface Character {
   id: string;
   campaignId: string;
@@ -301,6 +329,7 @@ export interface Character {
   inventory?: CharacterInventoryItem[];
   conditions: CharacterCondition[]; // máximo 3
   voiceProfile?: VoiceProfile;
+  sheetData?: BandeiraSheetData;
 }
 
 export interface SceneMentionRef {
